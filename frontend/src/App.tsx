@@ -1,0 +1,1178 @@
+
+import { useState } from 'react';
+import {
+  addEdge,
+  Background,
+  BackgroundVariant,
+  Controls,
+  Handle,
+  MarkerType,
+  Position,
+  ReactFlow,
+  useEdgesState,
+  useNodesState,
+  BaseEdge,
+  getBezierPath,
+  type EdgeProps,
+  type Connection,
+  type Edge,
+  type Node,
+  type NodeProps,
+  type NodeTypes,
+  type ReactFlowInstance,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import {
+  Cat,
+  Image,
+  Sun,
+  SlidersHorizontal,
+  Filter,
+  Eye,
+  Settings2,
+  Search,
+  Plus,
+  Play,
+  Undo2,
+  Redo2,
+  ZoomIn,
+  ZoomOut,
+  Maximize,
+  MousePointer2,
+  Workflow,
+  X,
+  Info,
+  Upload,
+  ChevronDown,
+  Sparkles,
+  Layers,
+  Droplets,
+  Scan,
+  Images,
+  Shapes,
+  Contrast,
+  Save,
+} from 'lucide-react';
+
+import './App.css';
+
+type TipoBloco =
+  | 'entrada'
+  | 'brilho'
+  | 'convolucao'
+  | 'exibicao'
+  | 'cinza'
+  | 'segmentacao'
+  | 'diferenca'
+  | 'morfologia'
+  | 'complemento'
+  | 'salvar';
+
+interface Bloco {
+  id: TipoBloco;
+  titulo: string;
+  descricao: string;
+  categoria: string;
+  cor: string;
+  icone: typeof Image;
+}
+
+const blocos: Bloco[] = [
+  // ENTRADA
+  {
+    id: 'entrada',
+    titulo: 'Carregar imagem',
+    descricao: 'Importar uma imagem PNG',
+    categoria: 'Entrada',
+    cor: 'azul',
+    icone: Image,
+  },
+
+  // PROCESSAMENTO
+  {
+    id: 'cinza',
+    titulo: 'Tons de cinza',
+    descricao: 'Converter imagem para escala de cinza',
+    categoria: 'Conversão',
+    cor: 'rosa',
+    icone: Droplets,
+  },
+  {
+    id: 'brilho',
+    titulo: 'Brilho e contraste',
+    descricao: 'Ajustar iluminação da imagem',
+    categoria: 'Pontual',
+    cor: 'rosa',
+    icone: Sun,
+  },
+  {
+    id: 'convolucao',
+    titulo: 'Convolução',
+    descricao: 'Aplicar uma máscara de convolução',
+    categoria: 'Filtragem',
+    cor: 'rosa',
+    icone: Filter,
+  },
+  {
+    id: 'segmentacao',
+    titulo: 'Segmentação',
+    descricao: 'Separar regiões da imagem',
+    categoria: 'Segmentação',
+    cor: 'rosa',
+    icone: Scan,
+  },
+  {
+    id: 'diferenca',
+    titulo: 'Diferença entre imagens',
+    descricao: 'Calcular a diferença entre duas imagens',
+    categoria: 'Comparação',
+    cor: 'rosa',
+    icone: Images,
+  },
+  {
+    id: 'morfologia',
+    titulo: 'Morfologia',
+    descricao: 'Aplicar operação morfológica',
+    categoria: 'Morfologia',
+    cor: 'rosa',
+    icone: Shapes,
+  },
+  {
+    id: 'complemento',
+    titulo: 'Complemento',
+    descricao: 'Inverter os valores dos pixels',
+    categoria: 'Transformação',
+    cor: 'rosa',
+    icone: Contrast,
+  },
+
+  // SAÍDA
+  {
+    id: 'exibicao',
+    titulo: 'Exibir imagem',
+    descricao: 'Visualizar resultado do processamento',
+    categoria: 'Saída',
+    cor: 'verde',
+    icone: Eye,
+  },
+  {
+    id: 'salvar',
+    titulo: 'Salvar imagem',
+    descricao: 'Salvar imagem resultante em PNG',
+    categoria: 'Saída',
+    cor: 'verde',
+    icone: Save,
+  },
+];
+
+// Cada bloco do fluxo guarda as informações do bloco da biblioteca.
+type NoFluxo = Node<{ bloco: Bloco }, 'bloco'>;
+
+function BlocoPersonalizado({ data, selected }: NodeProps<NoFluxo>) {
+  const Icone = data.bloco.icone;
+
+  return (
+    <div className={`bloco-no ${data.bloco.cor} ${selected ? 'selecionado' : ''}`}>
+      {data.bloco.id === 'diferenca' ? (
+        <>
+          <Handle
+            type="target"
+            position={Position.Left}
+            id="imagem-1"
+            className="ponto-fluxo"
+            style={{ top: '35%' }}
+          />
+
+          <Handle
+            type="target"
+            position={Position.Left}
+            id="imagem-2"
+            className="ponto-fluxo"
+            style={{ top: '70%' }}
+          />
+        </>
+      ) : (
+        <Handle
+          type="target"
+          position={Position.Left}
+          className="ponto-fluxo"
+        />
+      )}
+      <div className="bloco-no-cabecalho">
+        <span className={`bloco-no-icone ${data.bloco.cor}`}>
+          <Icone size={19} />
+        </span>
+        <span className="bloco-no-categoria">{data.bloco.categoria}</span>
+        <span className="bloco-no-tipo">BLOCO</span>
+      </div>
+      <strong>{data.bloco.titulo}</strong>
+      <span className="bloco-no-descricao">{data.bloco.descricao}</span>
+      <Handle type="source" position={Position.Right} className="ponto-fluxo" />
+    </div>
+  );
+}
+
+const tiposDeNos: NodeTypes = {
+  bloco: BlocoPersonalizado,
+};
+
+const nosIniciais: NoFluxo[] = [
+  {
+    id: 'entrada-1',
+    type: 'bloco',
+    position: { x: 70, y: 155 },
+    data: { bloco: blocos[0] },
+  },
+  {
+    id: 'brilho-1',
+    type: 'bloco',
+    position: { x: 370, y: 155 },
+    data: { bloco: blocos[2] },
+  },
+  {
+    id: 'convolucao-1',
+    type: 'bloco',
+    position: { x: 670, y: 155 },
+    data: { bloco: blocos[3] },
+  },
+  {
+    id: 'exibicao-1',
+    type: 'bloco',
+    position: { x: 970, y: 155 },
+    data: { bloco: blocos[8] },
+  },
+];
+
+const arestasIniciais: Edge[] = [
+  {
+    id: 'conexao-entrada-brilho',
+    source: 'entrada-1',
+    target: 'brilho-1',
+    type: 'curva',
+    style: {
+      stroke: '#9d82c7',
+      strokeWidth: 2.5,
+      strokeLinecap: 'round',
+    },
+    markerEnd: {
+      type: MarkerType.ArrowClosed,
+      color: '#9d82c7',
+    },
+  },
+  {
+    id: 'conexao-brilho-convolucao',
+    source: 'brilho-1',
+    target: 'convolucao-1',
+    type: 'curva',
+    style: {
+      stroke: '#9d82c7',
+      strokeWidth: 2.5,
+      strokeLinecap: 'round',
+    },
+    markerEnd: {
+      type: MarkerType.ArrowClosed,
+      color: '#9d82c7',
+    },
+  },
+  {
+    id: 'conexao-convolucao-exibicao',
+    source: 'convolucao-1',
+    target: 'exibicao-1',
+    type: 'curva',
+    style: {
+      stroke: '#9d82c7',
+      strokeWidth: 2.5,
+      strokeLinecap: 'round',
+    },
+    markerEnd: {
+      type: MarkerType.ArrowClosed,
+      color: '#9d82c7',
+    },
+  },
+];
+
+function ArestaCurva({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  markerEnd,
+  style,
+}: EdgeProps) {
+  const [caminho] = getBezierPath({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    sourcePosition,
+    targetPosition,
+    curvature: 0.5,
+  });
+
+  return (
+    <BaseEdge
+      id={id}
+      path={caminho}
+      markerEnd={markerEnd}
+      style={{
+        ...style,
+        strokeWidth: 2,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+      }}
+    />
+  );
+}
+
+function App() {
+  const [blocoSelecionado, setBlocoSelecionado] =
+    useState<TipoBloco | null>(null);
+
+  const [nos, setNos, aoAlterarNos] = useNodesState<NoFluxo>(nosIniciais);
+  const [arestas, setArestas, aoAlterarArestas] = useEdgesState(arestasIniciais);
+  const [instanciaFluxo, setInstanciaFluxo] = useState<ReactFlowInstance<NoFluxo, Edge> | null>(null);
+  
+  const [brilho, setBrilho] = useState(35);
+  const [contraste, setContraste] = useState(0);
+  const [tamanhoMascara, setTamanhoMascara] = useState('3');
+  const [limiar, setLimiar] = useState<number>(128);
+  const [operacaoMorfologica, setOperacaoMorfologica] = useState('erosao');
+  const [tamanhoElemento, setTamanhoElemento] = useState('3');
+  const [elementoEstruturante, setElementoEstruturante] = useState<number[]>(Array(9).fill(1));
+
+  const blocoAtual = blocos.find(
+    (bloco) => bloco.id === blocoSelecionado
+  );
+
+  const tiposDeAresta = {
+    curva: ArestaCurva,
+  };
+
+  function iniciarArraste(
+    evento: React.DragEvent,
+    bloco: Bloco
+  ) {
+    evento.dataTransfer.setData(
+      'application/pse-image',
+      bloco.id
+    );
+
+    evento.dataTransfer.effectAllowed = 'move';
+  }
+
+  function permitirSoltar(evento: React.DragEvent) {
+    evento.preventDefault();
+    evento.dataTransfer.dropEffect = 'move';
+  }
+
+  function soltarBloco(evento: React.DragEvent) {
+    evento.preventDefault();
+
+    const idBloco = evento.dataTransfer.getData(
+      'application/pse-image'
+    );
+
+    const bloco = blocos.find((item) => item.id === idBloco);
+
+    if (!bloco || !instanciaFluxo) return;
+
+    const posicao = instanciaFluxo.screenToFlowPosition({
+      x: evento.clientX,
+      y: evento.clientY,
+    });
+
+    const novoNo: NoFluxo = {
+      id: `${bloco.id}-${Date.now()}`,
+      type: 'bloco',
+      position: posicao,
+      data: { bloco },
+    };
+
+    setNos((atuais) => [...atuais, novoNo]);
+    setBlocoSelecionado(bloco.id);
+  }
+
+  function renderizarPropriedades() {
+    if (!blocoAtual) {
+      return (
+        <div className="painel-vazio">
+          <div className="icone-vazio">
+            <MousePointer2 size={25} />
+          </div>
+          <h3>Nenhum bloco selecionado</h3>
+          <p>
+            Selecione um bloco no workspace para visualizar
+            e editar suas propriedades.
+          </p>
+          <div className="dica-selecao">
+            <Info size={15} />
+            <span>Clique em qualquer bloco para começar.</span>
+          </div>
+        </div>
+      );
+    }
+
+    switch (blocoSelecionado) {
+      case 'cinza':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <label>Operação</label>
+              <div className="informacao-formato">
+                <Droplets size={17} />
+                Conversão para escala de cinza
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de entrada</label>
+              <div className="informacao-formato">
+                <Image size={17} />
+                Imagem recebida do bloco anterior
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de saída</label>
+              <div className="informacao-formato">
+                Tons de cinza
+              </div>
+            </div>
+
+            <div className="dica-parametro">
+              <Info size={16} />
+              <span>
+                Converte a imagem colorida em uma imagem
+                representada por diferentes intensidades de cinza.
+              </span>
+            </div>
+          </div>
+        );
+
+      case 'diferenca':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <label>Operação</label>
+              <div className="informacao-formato">
+                <Images size={17} />
+                Diferença absoluta entre imagens
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de entrada 1</label>
+              <div className="informacao-formato">
+                <Image size={17} />
+                Primeira imagem conectada ao bloco
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de entrada 2</label>
+              <div className="informacao-formato">
+                <Image size={17} />
+                Segunda imagem conectada ao bloco
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de saída</label>
+              <div className="informacao-formato">
+                Imagem resultante da diferença
+              </div>
+            </div>
+
+            <div className="dica-parametro">
+              <Info size={16} />
+              <span>
+                Calcula a diferença absoluta entre os pixels
+                correspondentes das duas imagens. As imagens
+                devem possuir as mesmas dimensões.
+              </span>
+            </div>
+          </div>
+        );
+
+      case 'morfologia':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <label>Operação morfológica</label>
+              <select
+                value={operacaoMorfologica}
+                onChange={(e) => setOperacaoMorfologica(e.target.value)}
+              >
+                <option value="erosao">Erosão</option>
+                <option value="dilatacao">Dilatação</option>
+                <option value="abertura">Abertura</option>
+                <option value="fechamento">Fechamento</option>
+              </select>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Elemento estruturante</label>
+              <select
+                value={tamanhoElemento}
+                onChange={(e) => setTamanhoElemento(e.target.value)}
+              >
+                <option value="3">3 × 3</option>
+                <option value="5">5 × 5</option>
+                <option value="7">7 × 7</option>
+              </select>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Máscara do elemento estruturante</label>
+
+              <div
+                className="grade-mascara"
+                style={{
+                  gridTemplateColumns: `repeat(${Number(tamanhoElemento)}, 1fr)`,
+                }}
+              >
+                {Array.from(
+                  { length: Number(tamanhoElemento) ** 2 },
+                  (_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className="celula-mascara"
+                      onClick={() => {
+                        setElementoEstruturante((atual) => {
+                          const novo = [...atual];
+                          novo[i] = novo[i] === 1 ? 0 : 1;
+                          return novo;
+                        });
+                      }}
+                    >
+                      {elementoEstruturante[i] ?? 1}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <small>
+                Clique nas células para alternar entre 0 e 1.
+              </small>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de entrada</label>
+              <div className="informacao-formato">
+                <Image size={17} />
+                Imagem binária
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de saída</label>
+              <div className="informacao-formato">
+                <Shapes size={17} />
+                Imagem processada
+              </div>
+            </div>
+
+            <div className="dica-parametro">
+              <Info size={16} />
+              <span>
+                {operacaoMorfologica === 'erosao' &&
+                  'A erosão reduz as regiões brancas da imagem.'}
+                {operacaoMorfologica === 'dilatacao' &&
+                  'A dilatação expande as regiões brancas da imagem.'}
+                {operacaoMorfologica === 'abertura' &&
+                  'A abertura realiza erosão seguida de dilatação.'}
+                {operacaoMorfologica === 'fechamento' &&
+                  'O fechamento realiza dilatação seguida de erosão.'}
+              </span>
+            </div>
+          </div>
+        );
+
+      case 'complemento':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <label>Operação</label>
+              <div className="informacao-formato">
+                <Contrast size={17} />
+                Complemento da imagem
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de entrada</label>
+              <div className="informacao-formato">
+                <Image size={17} />
+                Imagem recebida do bloco anterior
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de saída</label>
+              <div className="informacao-formato">
+                Imagem complementar
+              </div>
+            </div>
+
+            <div className="dica-parametro">
+              <Info size={16} />
+              <span>
+                Inverte a intensidade dos pixels da imagem,
+                produzindo seu negativo.
+              </span>
+            </div>
+          </div>
+        );
+
+      case 'segmentacao':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <label>Técnica de segmentação</label>
+              <div className="informacao-formato">
+                <Scan size={17} />
+                Limiarização
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <div className="linha-parametro">
+                <label>Valor do limiar</label>
+                <span className="valor-parametro">{limiar}</span>
+              </div>
+
+              <input
+                type="range"
+                min="0"
+                max="255"
+                value={limiar}
+                onChange={(e) => setLimiar(Number(e.target.value))}
+              />
+
+              <div className="limites-range">
+                <span>0</span>
+                <span>128</span>
+                <span>255</span>
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Tipo de saída</label>
+              <div className="informacao-formato">
+                Imagem binária (preto e branco)
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de entrada</label>
+              <div className="informacao-formato">
+                <Image size={17} />
+                Imagem em tons de cinza
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de saída</label>
+              <div className="informacao-formato">
+                <Contrast size={17} />
+                Imagem segmentada
+              </div>
+            </div>
+
+            <div className="dica-parametro">
+              <Info size={16} />
+              <span>
+                Pixels com intensidade maior ou igual ao limiar
+                serão brancos. Os demais serão pretos.
+              </span>
+            </div>
+          </div>
+        );
+
+      case 'entrada':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <label>Imagem de entrada</label>
+              <button className="botao-upload">
+                <Upload size={19} />
+                <span>Selecionar imagem PNG</span>
+              </button>
+              <small>Nenhuma imagem selecionada</small>
+            </div>
+            <div className="grupo-parametro">
+              <label>Formato aceito</label>
+              <div className="informacao-formato">
+                <Image size={17} />
+                PNG
+              </div>
+            </div>
+            <div className="grupo-parametro">
+              <label>Conversão</label>
+              <div className="informacao-formato">
+                Escala de cinza
+              </div>
+            </div>
+          </div>
+        );
+      
+      case 'salvar':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <label>Nome do arquivo</label>
+              <input
+                className="campo-nome-arquivo"
+                type="text"
+                placeholder="imagem_processada"
+                defaultValue="imagem_processada"
+              />
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Formato de saída</label>
+              <div className="informacao-formato">
+                <Image size={17} />
+                PNG
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Imagem de entrada</label>
+              <div className="informacao-formato">
+                <Image size={17} />
+                Imagem recebida do bloco anterior
+              </div>
+            </div>
+
+            <div className="dica-parametro">
+              <Info size={16} />
+              <span>
+                A imagem processada será salva em formato PNG
+                com o nome definido acima.
+              </span>
+            </div>
+          </div>
+        );
+
+      case 'brilho':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <div className="linha-parametro">
+                <label>Intensidade do brilho</label>
+                <span className="valor-parametro">{brilho}</span>
+              </div>
+              <input
+                type="range"
+                min="-255"
+                max="255"
+                value={brilho}
+                onChange={(e) => setBrilho(Number(e.target.value))}
+              />
+              <div className="limites-range">
+                <span>-255</span>
+                <span>0</span>
+                <span>+255</span>
+              </div>
+            </div>
+
+            <div className="grupo-parametro">
+              <div className="linha-parametro">
+                <label>Contraste</label>
+                <span className="valor-parametro">{contraste}</span>
+              </div>
+              <input
+                type="range"
+                min="-100"
+                max="100"
+                value={contraste}
+                onChange={(e) => setContraste(Number(e.target.value))}
+              />
+              <div className="limites-range">
+                <span>-100</span>
+                <span>0</span>
+                <span>+100</span>
+              </div>
+            </div>
+
+            <div className="dica-parametro">
+              <Info size={16} />
+              <span>
+                Os valores serão aplicados à imagem quando
+                implementarmos o processamento.
+              </span>
+            </div>
+          </div>
+        );
+
+      case 'convolucao':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <label>Máscara de convolução</label>
+              <select defaultValue="media">
+                <option value="media">Média</option>
+                <option value="mediana">Mediana</option>
+                <option value="laplaciano">Laplaciano</option>
+                <option value="personalizada">Personalizada</option>
+              </select>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Tamanho da máscara</label>
+              <select
+                value={tamanhoMascara}
+                onChange={(e) => setTamanhoMascara(e.target.value)}
+              >
+                <option value="3">3 × 3</option>
+                <option value="5">5 × 5</option>
+                <option value="7">7 × 7</option>
+                <option value="9">9 × 9</option>
+              </select>
+            </div>
+
+            <div className="grupo-parametro">
+              <label>Pesos da máscara</label>
+              <div className="grade-mascara">
+                {Array.from(
+                  { length: Number(tamanhoMascara) ** 2 },
+                  (_, i) => (
+                    <input
+                      key={i}
+                      type="number"
+                      defaultValue="1"
+                      className="celula-mascara"
+                    />
+                  )
+                )}
+              </div>
+              <small>Valores demonstrativos da máscara.</small>
+            </div>
+          </div>
+        );
+
+      case 'exibicao':
+        return (
+          <div className="conteudo-propriedades">
+            <div className="grupo-parametro">
+              <label>Visualização</label>
+              <div className="informacao-formato">
+                <Eye size={17} />
+                Tons de cinza
+              </div>
+            </div>
+            <div className="grupo-parametro">
+              <label>Imagem de saída</label>
+              <div className="previsao-vazia">
+                <Image size={26} />
+                <span>Aguardando imagem</span>
+              </div>
+            </div>
+          </div>
+        );
+
+      default:
+        return null;
+    }
+  }
+
+  return (
+    <div className="aplicacao">
+
+      {/* CABEÇALHO */}
+      <header className="cabecalho">
+        <div className="marca">
+          <div className="marca-icone">
+            <Cat size={25} strokeWidth={2.2} />
+          </div>
+          <div className="marca-texto">
+            <h1>PSE-Image</h1>
+            <span>IMAGE PROCESSING STUDIO</span>
+          </div>
+        </div>
+
+        <div className="cabecalho-centro">
+          <div className="status-projeto">
+            <span className="status-ponto" />
+            Projeto sem título
+            <ChevronDown size={15} />
+          </div>
+          <span className="separador" />
+          <span className="status-salvo">Todas as alterações salvas</span>
+        </div>
+
+        <div className="cabecalho-acoes">
+          <button className="botao-icone" title="Configurações">
+            <Settings2 size={19} />
+          </button>
+          <button className="botao-executar">
+            <Play size={16} fill="currentColor" />
+            Executar fluxo
+          </button>
+        </div>
+      </header>
+
+      {/* ÁREA PRINCIPAL */}
+      <main className="conteudo-principal">
+
+        {/* MENU ESQUERDO */}
+        <aside className="menu-lateral">
+          <div className="titulo-secao">
+            <div>
+              <Layers size={17} />
+              <span>BIBLIOTECA</span>
+            </div>
+            <button className="botao-pequeno" title="Adicionar bloco">
+              <Plus size={17} />
+            </button>
+          </div>
+
+          <div className="busca-blocos">
+            <Search size={16} />
+            <input placeholder="Buscar blocos..." />
+          </div>
+
+          <div className="categoria-blocos">
+            <span className="categoria-titulo azul-texto">
+              ENTRADA
+            </span>
+            {blocos.filter(b => b.categoria === 'Entrada').map(bloco => {
+              const Icone = bloco.icone;
+              return (
+                <button
+                  key={bloco.id}
+                  className="item-biblioteca"
+                  draggable
+                  onDragStart={(evento) => iniciarArraste(evento, bloco)}
+                  onClick={() => setBlocoSelecionado(bloco.id)}
+                >
+                  <span className={`item-icone ${bloco.cor}`}>
+                    <Icone size={17} />
+                  </span>
+                  <span>{bloco.titulo}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="categoria-blocos">
+            <span className="categoria-titulo rosa-texto">
+              PROCESSAMENTO
+            </span>
+            {blocos.filter(b => b.categoria !== 'Entrada' && b.categoria !== 'Saída').map(bloco => {
+              const Icone = bloco.icone;
+              return (
+                <button
+                  key={bloco.id}
+                  className="item-biblioteca"
+                  draggable
+                  onDragStart={(evento) => iniciarArraste(evento, bloco)}
+                  onClick={() => setBlocoSelecionado(bloco.id)}
+                >
+                  <span className={`item-icone ${bloco.cor}`}>
+                    <Icone size={17} />
+                  </span>
+                  <span>{bloco.titulo}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="categoria-blocos">
+            <span className="categoria-titulo verde-texto">
+              SAÍDA
+            </span>
+            {blocos.filter(b => b.categoria === 'Saída').map(bloco => {
+              const Icone = bloco.icone;
+              return (
+                <button
+                  key={bloco.id}
+                  className="item-biblioteca"
+                  draggable
+                  onDragStart={(evento) => iniciarArraste(evento, bloco)}
+                  onClick={() => setBlocoSelecionado(bloco.id)}
+                >
+                  <span className={`item-icone ${bloco.cor}`}>
+                    <Icone size={17} />
+                  </span>
+                  <span>{bloco.titulo}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="menu-rodape">
+            <Sparkles size={16} />
+            <span>Organize seu fluxo de imagens</span>
+          </div>
+        </aside>
+
+        {/* WORKSPACE */}
+        <section className="workspace">
+
+          <div className="barra-workspace">
+            <div className="ferramentas">
+              <button className="ferramenta ativa" title="Selecionar">
+                <MousePointer2 size={17} />
+              </button>
+              <button className="ferramenta" title="Desfazer">
+                <Undo2 size={17} />
+              </button>
+              <button className="ferramenta" title="Refazer">
+                <Redo2 size={17} />
+              </button>
+            </div>
+
+            <div className="zoom-controles">
+              <button className="ferramenta" title="Diminuir zoom">
+                <ZoomOut size={16} />
+              </button>
+              <span>100%</span>
+              <button className="ferramenta" title="Aumentar zoom">
+                <ZoomIn size={16} />
+              </button>
+              <button className="ferramenta" title="Centralizar">
+                <Maximize size={16} />
+              </button>
+            </div>
+          </div>
+
+          <div className="area-trabalho">
+            <div className="workspace-titulo">
+              <div>
+                <Workflow size={18} />
+                <span>Meu fluxo de processamento</span>
+              </div>
+              <span className="workspace-subtitulo">
+                {nos.length} {nos.length === 1 ? 'bloco no fluxo' : 'blocos no fluxo'}
+                {blocoSelecionado ? ' · 1 selecionado' : ''}
+              </span>
+            </div>
+
+            <div className="fluxo-canvas">
+              <ReactFlow
+                nodes={nos}
+                edges={arestas}
+                onInit={setInstanciaFluxo}
+                onDragOver={permitirSoltar}
+                onDrop={soltarBloco}
+                nodeTypes={tiposDeNos}
+                edgeTypes={tiposDeAresta}
+                onNodesChange={aoAlterarNos}
+                onEdgesChange={aoAlterarArestas}
+                onConnect={(conexao: Connection) =>
+                  setArestas((atuais) =>
+                    addEdge(
+                      {
+                        ...conexao,
+                        type: 'curva',
+                        style: {
+                          stroke: '#9d82c7',
+                          strokeWidth: 2.5,
+                          strokeLinecap: 'round',
+                        },
+                        markerEnd: {
+                          type: MarkerType.ArrowClosed,
+                          color: '#9d82c7',
+                        },
+                      },
+                      atuais,
+                    ),
+                  )
+                }
+                onNodeClick={(_, no) => setBlocoSelecionado(no.data.bloco.id)}
+                onPaneClick={() => setBlocoSelecionado(null)}
+                fitView
+                fitViewOptions={{ padding: 0.2 }}
+                minZoom={0.25}
+                maxZoom={1.5}
+                nodesConnectable
+                elementsSelectable
+                deleteKeyCode={['Backspace', 'Delete']}
+                proOptions={{ hideAttribution: true }}
+              >
+                <Background
+                  variant={BackgroundVariant.Dots}
+                  gap={22}
+                  size={1}
+                  color="#373142"
+                />
+                <Controls showInteractive={false} />
+              </ReactFlow>
+            </div>
+
+            <div className="dica-workspace">
+              <MousePointer2 size={15} />
+              Arraste os blocos para organizar. Conecte a saída à direita à entrada à esquerda.
+            </div>
+          </div>
+        </section>
+
+        {/* PAINEL DIREITO */}
+        <aside className="painel-propriedades">
+          <div className="painel-cabecalho">
+            <div>
+              <SlidersHorizontal size={18} />
+              <span>PROPRIEDADES</span>
+            </div>
+            <button className="botao-pequeno" title="Fechar painel">
+              <X size={16} />
+            </button>
+          </div>
+
+          {blocoAtual ? (
+            <>
+              <div className="painel-bloco-identificacao">
+                <div className={`painel-icone ${blocoAtual.cor}`}>
+                  {(() => {
+                    const Icone = blocoAtual.icone;
+                    return <Icone size={22} />;
+                  })()}
+                </div>
+                <div>
+                  <h3>{blocoAtual.titulo}</h3>
+                  <span>{blocoAtual.categoria}</span>
+                </div>
+              </div>
+
+              <div className="painel-divisor" />
+
+              <div className="painel-titulo-parametros">
+                <h4>Configurações</h4>
+                <span>Personalize o bloco</span>
+              </div>
+
+              {renderizarPropriedades()}
+            </>
+          ) : (
+            renderizarPropriedades()
+          )}
+
+          <div className="painel-rodape">
+            <Info size={15} />
+            <span>As configurações serão aplicadas ao executar o fluxo.</span>
+          </div>
+        </aside>
+      </main>
+
+      {/* RODAPÉ */}
+      <footer className="rodape">
+        <div>
+          <span className="rodape-ponto" />
+          PSE-Image
+          <span className="rodape-separador">|</span>
+          Ambiente local
+        </div>
+        <span>Processamento e Análise de Imagens</span>
+      </footer>
+
+    </div>
+  );
+}
+
+export default App;
