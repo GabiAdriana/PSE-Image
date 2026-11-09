@@ -165,8 +165,11 @@ const blocos: Bloco[] = [
   },
 ];
 
-// Cada bloco do fluxo guarda as informações do bloco da biblioteca.
-type NoFluxo = Node<{ bloco: Bloco }, 'bloco'>;
+type NoFluxo = Node<{
+  bloco: Bloco;
+  imagemBase64?: string | null;
+  imagemSaidaBase64?: string | null;
+}, 'bloco'>;
 
 function BlocoPersonalizado({ data, selected }: NodeProps<NoFluxo>) {
   const Icone = data.bloco.icone;
@@ -206,7 +209,16 @@ function BlocoPersonalizado({ data, selected }: NodeProps<NoFluxo>) {
         <span className="bloco-no-tipo">BLOCO</span>
       </div>
       <strong>{data.bloco.titulo}</strong>
-      <span className="bloco-no-descricao">{data.bloco.descricao}</span>
+      <span className="bloco-no-descricao">
+        {data.bloco.descricao}
+      </span>
+      {data.bloco.id === 'entrada' && data.imagemBase64 && (
+        <img
+          className="bloco-no-imagem"
+          src={data.imagemBase64}
+          alt="Imagem selecionada"
+        />
+      )}
       <Handle type="source" position={Position.Right} className="ponto-fluxo" />
     </div>
   );
@@ -327,14 +339,37 @@ function ArestaCurva({
   );
 }
 
+interface RespostaImagem {
+  sucesso: boolean;
+  caminho?: string;
+  nome?: string;
+  imagem?: string;
+  altura?: number;
+  largura?: number;
+  mensagem?: string;
+}
+
+declare global {
+  interface Window {
+    pywebview?: {
+      api: {
+        selecionar_imagem: () => Promise<RespostaImagem | null>;
+
+        processar_tons_de_cinza: () => Promise<RespostaImagem>;
+      };
+    };
+  }
+}
+
 function App() {
   const [blocoSelecionado, setBlocoSelecionado] =
     useState<TipoBloco | null>(null);
 
+  const [noSelecionadoId, setNoSelecionadoId] = useState<string | null>(null);
   const [nos, setNos, aoAlterarNos] = useNodesState<NoFluxo>(nosIniciais);
   const [arestas, setArestas, aoAlterarArestas] = useEdgesState(arestasIniciais);
   const [instanciaFluxo, setInstanciaFluxo] = useState<ReactFlowInstance<NoFluxo, Edge> | null>(null);
-  
+  const [caminhoImagem, setCaminhoImagem] = useState<string | null>(null);
   const [brilho, setBrilho] = useState(35);
   const [contraste, setContraste] = useState(0);
   const [tamanhoMascara, setTamanhoMascara] = useState('3');
@@ -346,6 +381,16 @@ function App() {
   const blocoAtual = blocos.find(
     (bloco) => bloco.id === blocoSelecionado
   );
+
+  const noSelecionado = nos.find(
+  (no) => no.id === noSelecionadoId
+);
+
+const imagemSaidaAtual =
+  noSelecionado?.data.imagemSaidaBase64 ??
+  (blocoSelecionado === 'entrada'
+    ? noSelecionado?.data.imagemBase64
+    : null);
 
   const tiposDeAresta = {
     curva: ArestaCurva,
@@ -384,15 +429,115 @@ function App() {
       y: evento.clientY,
     });
 
-    const novoNo: NoFluxo = {
-      id: `${bloco.id}-${Date.now()}`,
-      type: 'bloco',
-      position: posicao,
-      data: { bloco },
-    };
+    const imagemEntrada = nos.find(
+  (no) => no.data.bloco.id === 'entrada'
+)?.data.imagemBase64 ?? null;
+
+const novoNo: NoFluxo = {
+  id: `${bloco.id}-${Date.now()}`,
+  type: 'bloco',
+  position: posicao,
+  data: {
+    bloco,
+    imagemBase64: bloco.id === 'cinza' ? imagemEntrada : null,
+  },
+};
 
     setNos((atuais) => [...atuais, novoNo]);
     setBlocoSelecionado(bloco.id);
+    setNoSelecionadoId(novoNo.id);
+  }
+
+
+  async function selecionarImagem() {
+    if (!window.pywebview) {
+      alert('A seleção de imagens está disponível apenas na aplicação desktop.');
+      return;
+    }
+
+    try {
+      const resposta = await window.pywebview.api.selecionar_imagem();
+
+      if (!resposta) {
+        return;
+      }
+
+      if (!resposta.sucesso) {
+        alert(resposta.mensagem || 'Não foi possível carregar a imagem.');
+        return;
+      }
+
+      setCaminhoImagem(resposta.caminho || null);
+
+      setNos((atuais) =>
+        atuais.map((no) =>
+          no.data.bloco.id === 'entrada' || no.data.bloco.id === 'cinza'
+            ? {
+                ...no,
+                data: {
+                  ...no.data,
+                  imagemBase64: resposta.imagem || null,
+                },
+              }
+            : no
+        )
+      );
+
+      console.log('Imagem carregada com sucesso!');
+      console.log('Nome:', resposta.nome);
+      console.log('Dimensões:', resposta.largura, 'x', resposta.altura);
+
+    } catch (erro) {
+      console.error('Erro ao selecionar imagem:', erro);
+      alert('Não foi possível selecionar a imagem.');
+    }
+  }
+
+  async function executarFluxo() {
+    if (!noSelecionadoId || !blocoSelecionado) {
+      alert('Selecione um bloco no fluxo antes de executar.');
+      return;
+    }
+
+    if (blocoSelecionado !== 'cinza') {
+      alert('Por enquanto, o processamento implementado é Tons de cinza.');
+      return;
+    }
+
+    if (!window.pywebview) {
+      alert('O processamento está disponível apenas na aplicação desktop.');
+      return;
+    }
+
+    try {
+      const resposta = await window.pywebview.api.processar_tons_de_cinza();
+
+      if (!resposta.sucesso || !resposta.imagem) {
+        alert(resposta.mensagem || 'Não foi possível processar a imagem.');
+        return;
+      }
+
+      setNos((atuais) =>
+        atuais.map((no) =>
+          no.id === noSelecionadoId
+            ? {
+                ...no,
+                data: {
+                  ...no.data,
+                  imagemSaidaBase64: resposta.imagem,
+                },
+              }
+            : no
+        )
+      );
+
+      console.log('Imagem convertida para tons de cinza!');
+      console.log('Dimensões:', resposta.largura, 'x', resposta.altura);
+
+    } catch (erro) {
+      console.error('Erro ao executar processamento:', erro);
+      alert('Ocorreu um erro ao processar a imagem.');
+    }
   }
 
   function renderizarPropriedades() {
@@ -429,17 +574,36 @@ function App() {
 
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
-              <div className="informacao-formato">
-                <Image size={17} />
-                Imagem recebida do bloco anterior
-              </div>
+
+              {noSelecionado?.data.imagemBase64 ? (
+                <img
+                  className="imagem-previa-propriedades"
+                  src={noSelecionado.data.imagemBase64}
+                  alt="Imagem original"
+                />
+              ) : (
+                <div className="previsao-vazia">
+                  <Image size={26} />
+                  <span>Aguardando imagem de entrada</span>
+                </div>
+              )}
             </div>
 
             <div className="grupo-parametro">
               <label>Imagem de saída</label>
-              <div className="informacao-formato">
-                Tons de cinza
-              </div>
+
+              {noSelecionado?.data.imagemSaidaBase64 ? (
+                <img
+                  className="imagem-previa-propriedades"
+                  src={noSelecionado.data.imagemSaidaBase64}
+                  alt="Imagem convertida para tons de cinza"
+                />
+              ) : (
+                <div className="previsao-vazia">
+                  <Image size={26} />
+                  <span>Aguardando processamento</span>
+                </div>
+              )}
             </div>
 
             <div className="dica-parametro">
@@ -698,11 +862,19 @@ function App() {
           <div className="conteudo-propriedades">
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
-              <button className="botao-upload">
+              <button
+                className="botao-upload"
+                onClick={selecionarImagem}
+              >
                 <Upload size={19} />
                 <span>Selecionar imagem PNG</span>
               </button>
-              <small>Nenhuma imagem selecionada</small>
+
+              <small>
+                {caminhoImagem
+                  ? caminhoImagem.split(/[\\/]/).pop()
+                  : 'Nenhuma imagem selecionada'}
+              </small>
             </div>
             <div className="grupo-parametro">
               <label>Formato aceito</label>
@@ -910,7 +1082,7 @@ function App() {
           <button className="botao-icone" title="Configurações">
             <Settings2 size={19} />
           </button>
-          <button className="botao-executar">
+          <button className="botao-executar" onClick={executarFluxo}>
             <Play size={16} fill="currentColor" />
             Executar fluxo
           </button>
@@ -949,7 +1121,10 @@ function App() {
                   className="item-biblioteca"
                   draggable
                   onDragStart={(evento) => iniciarArraste(evento, bloco)}
-                  onClick={() => setBlocoSelecionado(bloco.id)}
+                  onClick={() => {
+                    setBlocoSelecionado(bloco.id);
+                    setNoSelecionadoId(null);
+                  }}
                 >
                   <span className={`item-icone ${bloco.cor}`}>
                     <Icone size={17} />
@@ -972,7 +1147,10 @@ function App() {
                   className="item-biblioteca"
                   draggable
                   onDragStart={(evento) => iniciarArraste(evento, bloco)}
-                  onClick={() => setBlocoSelecionado(bloco.id)}
+                  onClick={() => {
+                    setBlocoSelecionado(bloco.id);
+                    setNoSelecionadoId(null);
+                  }}
                 >
                   <span className={`item-icone ${bloco.cor}`}>
                     <Icone size={17} />
@@ -995,7 +1173,10 @@ function App() {
                   className="item-biblioteca"
                   draggable
                   onDragStart={(evento) => iniciarArraste(evento, bloco)}
-                  onClick={() => setBlocoSelecionado(bloco.id)}
+                  onClick={() => {
+                    setBlocoSelecionado(bloco.id);
+                    setNoSelecionadoId(null);
+                  }}
                 >
                   <span className={`item-icone ${bloco.cor}`}>
                     <Icone size={17} />
@@ -1085,8 +1266,14 @@ function App() {
                     ),
                   )
                 }
-                onNodeClick={(_, no) => setBlocoSelecionado(no.data.bloco.id)}
-                onPaneClick={() => setBlocoSelecionado(null)}
+                onNodeClick={(_, no) => {
+                  setBlocoSelecionado(no.data.bloco.id);
+                  setNoSelecionadoId(no.id);
+                }}
+                onPaneClick={() => {
+                  setBlocoSelecionado(null);
+                  setNoSelecionadoId(null);
+                }}
                 fitView
                 fitViewOptions={{ padding: 0.2 }}
                 minZoom={0.25}
@@ -1151,6 +1338,35 @@ function App() {
             </>
           ) : (
             renderizarPropriedades()
+          )}
+          
+          {blocoAtual && blocoAtual.id !== 'exibicao' && blocoAtual.id !== 'salvar' && blocoAtual.id !== 'cinza' && (
+            <div className="grupo-parametro grupo-previa-saida">
+              <label>Prévia da imagem de saída</label>
+
+              {imagemSaidaAtual ? (
+                <img
+                  className="imagem-previa-propriedades"
+                  src={imagemSaidaAtual}
+                  alt="Imagem de saída do bloco"
+                />
+              ) : (
+                <div className="previsao-vazia">
+                  <Image size={26} />
+                  <span>
+                    {noSelecionado
+                      ? 'Aguardando processamento'
+                      : 'Selecione um bloco no fluxo'}
+                  </span>
+                </div>
+              )}
+
+              {noSelecionado && (
+                <small>
+                  Bloco: {noSelecionado.data.bloco.titulo}
+                </small>
+              )}
+            </div>
           )}
 
           <div className="painel-rodape">
