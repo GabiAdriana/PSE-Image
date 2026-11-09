@@ -4,10 +4,11 @@ from pathlib import Path
 
 from processamento.carregar_imagem import (
     carregar_imagem,
-    imagem_para_base64
+    imagem_para_base64,
+    base64_para_imagem
 )
 from processamento.tons_de_cinza import converter_para_cinza
-
+from processamento.brilho_contraste import aplicar_brilho_contraste
 
 CAMINHO_FRONTEND = Path(__file__).parent / "frontend" / "dist" / "index.html"
 
@@ -16,6 +17,21 @@ class API:
     def __init__(self):
         self.imagem_atual = None
         self.caminho_imagem_atual = None
+
+    def receber_imagem(self, imagem):
+        """
+        Recebe uma matriz de pixels enviada pelo React
+        e disponibiliza para os algoritmos de processamento.
+        """
+
+        if not imagem:
+            raise ValueError("Nenhuma imagem foi recebida.")
+
+        self.imagem_atual = imagem
+
+        return {
+            "sucesso": True
+        }
 
     def testar_comunicacao(self):
         return {
@@ -61,18 +77,18 @@ class API:
                 "mensagem": str(erro)
             }
 
-    def processar_tons_de_cinza(self):
-        """
-        Converte a imagem carregada para tons de cinza
-        e retorna o resultado em Base64.
-        """
-
+    def processar_tons_de_cinza(self, imagem_entrada_base64):
         try:
-            if self.imagem_atual is None:
-                raise ValueError("Carregue uma imagem antes de executar o processamento.")
+            if not imagem_entrada_base64:
+                raise ValueError("Nenhuma imagem de entrada foi recebida.")
 
-            imagem_cinza = converter_para_cinza(self.imagem_atual)
+            # Converte a imagem recebida em Base64 para uma matriz de pixels.
+            imagem_entrada = base64_para_imagem(imagem_entrada_base64)
 
+            # Executa o algoritmo de conversão para tons de cinza.
+            imagem_cinza = converter_para_cinza(imagem_entrada)
+
+            # Converte o resultado para Base64 para enviar ao React.
             imagem_base64 = imagem_para_base64(imagem_cinza)
 
             return {
@@ -80,6 +96,39 @@ class API:
                 "imagem": imagem_base64,
                 "altura": len(imagem_cinza),
                 "largura": len(imagem_cinza[0])
+            }
+
+        except Exception as erro:
+            return {
+                "sucesso": False,
+                "mensagem": str(erro)
+            }
+
+    def processar_brilho_contraste(self, imagem_entrada_base64, brilho, contraste):
+        """
+        Aplica ajustes de brilho e contraste
+        na imagem carregada.
+        """
+
+        try:
+            if not imagem_entrada_base64:
+                raise ValueError("Nenhuma imagem de entrada foi recebida.")
+
+            imagem_entrada = base64_para_imagem(imagem_entrada_base64)
+
+            imagem_processada = aplicar_brilho_contraste(
+                imagem_entrada,
+                brilho,
+                contraste
+            )
+
+            imagem_base64 = imagem_para_base64(imagem_processada)
+
+            return {
+                "sucesso": True,
+                "imagem": imagem_base64,
+                "altura": len(imagem_processada),
+                "largura": len(imagem_processada[0])
             }
 
         except Exception as erro:

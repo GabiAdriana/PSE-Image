@@ -5,6 +5,24 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+def base64_para_imagem(imagem_base64: str) -> list:
+    """
+    Converte uma imagem PNG em Base64 para uma matriz
+    de pixels representada por listas Python.
+    """
+
+    conteudo = imagem_base64.split(",", 1)[-1]
+
+    dados = base64.b64decode(conteudo)
+
+    imagem_array = np.frombuffer(dados, dtype=np.uint8)
+
+    imagem = cv2.imdecode(imagem_array, cv2.IMREAD_UNCHANGED)
+
+    if imagem is None:
+        raise ValueError("Não foi possível converter a imagem recebida.")
+
+    return imagem.tolist()
 
 def carregar_imagem(caminho: str) -> list:
     """

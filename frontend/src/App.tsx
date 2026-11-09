@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import {
   addEdge,
@@ -21,7 +20,9 @@ import {
   type NodeTypes,
   type ReactFlowInstance,
 } from '@xyflow/react';
+
 import '@xyflow/react/dist/style.css';
+
 import {
   Cat,
   Image,
@@ -56,6 +57,11 @@ import {
 
 import './App.css';
 
+// ======================================================
+// TIPOS E INTERFACES
+// ======================================================
+
+// Tipos de blocos disponíveis no projeto.
 type TipoBloco =
   | 'entrada'
   | 'brilho'
@@ -68,6 +74,7 @@ type TipoBloco =
   | 'complemento'
   | 'salvar';
 
+// Informações visuais e descritivas de cada bloco.
 interface Bloco {
   id: TipoBloco;
   titulo: string;
@@ -77,6 +84,7 @@ interface Bloco {
   icone: typeof Image;
 }
 
+// Lista de blocos disponíveis na biblioteca.
 const blocos: Bloco[] = [
   // ENTRADA
   {
@@ -165,17 +173,28 @@ const blocos: Bloco[] = [
   },
 ];
 
+// Cada nó do React Flow armazena:
+// - o tipo de bloco;
+// - a imagem recebida do bloco anterior;
+// - a imagem produzida pelo próprio bloco.
 type NoFluxo = Node<{
   bloco: Bloco;
   imagemBase64?: string | null;
   imagemSaidaBase64?: string | null;
 }, 'bloco'>;
 
+
+// ======================================================
+// COMPONENTE VISUAL DOS BLOCOS
+// ======================================================
+
 function BlocoPersonalizado({ data, selected }: NodeProps<NoFluxo>) {
   const Icone = data.bloco.icone;
 
   return (
     <div className={`bloco-no ${data.bloco.cor} ${selected ? 'selecionado' : ''}`}>
+
+      {/* Blocos de diferença possuem duas entradas. */}
       {data.bloco.id === 'diferenca' ? (
         <>
           <Handle
@@ -201,17 +220,29 @@ function BlocoPersonalizado({ data, selected }: NodeProps<NoFluxo>) {
           className="ponto-fluxo"
         />
       )}
+
+      {/* Cabeçalho do bloco. */}
       <div className="bloco-no-cabecalho">
         <span className={`bloco-no-icone ${data.bloco.cor}`}>
           <Icone size={19} />
         </span>
-        <span className="bloco-no-categoria">{data.bloco.categoria}</span>
-        <span className="bloco-no-tipo">BLOCO</span>
+
+        <span className="bloco-no-categoria">
+          {data.bloco.categoria}
+        </span>
+
+        <span className="bloco-no-tipo">
+          BLOCO
+        </span>
       </div>
+
       <strong>{data.bloco.titulo}</strong>
+
       <span className="bloco-no-descricao">
         {data.bloco.descricao}
       </span>
+
+      {/* Mostra a imagem carregada diretamente no bloco de entrada. */}
       {data.bloco.id === 'entrada' && data.imagemBase64 && (
         <img
           className="bloco-no-imagem"
@@ -219,15 +250,29 @@ function BlocoPersonalizado({ data, selected }: NodeProps<NoFluxo>) {
           alt="Imagem selecionada"
         />
       )}
-      <Handle type="source" position={Position.Right} className="ponto-fluxo" />
+
+      {/* Saída do bloco. */}
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="ponto-fluxo"
+      />
     </div>
   );
 }
 
+
+// Registro dos tipos de nós utilizados pelo React Flow.
 const tiposDeNos: NodeTypes = {
   bloco: BlocoPersonalizado,
 };
 
+
+// ======================================================
+// FLUXO INICIAL
+// ======================================================
+
+// Blocos que aparecem inicialmente no workspace.
 const nosIniciais: NoFluxo[] = [
   {
     id: 'entrada-1',
@@ -255,6 +300,7 @@ const nosIniciais: NoFluxo[] = [
   },
 ];
 
+// Conexões iniciais entre os blocos.
 const arestasIniciais: Edge[] = [
   {
     id: 'conexao-entrada-brilho',
@@ -303,6 +349,12 @@ const arestasIniciais: Edge[] = [
   },
 ];
 
+
+// ======================================================
+// ARESTAS PERSONALIZADAS
+// ======================================================
+
+// Desenha conexões curvas entre os blocos.
 function ArestaCurva({
   id,
   sourceX,
@@ -314,6 +366,7 @@ function ArestaCurva({
   markerEnd,
   style,
 }: EdgeProps) {
+
   const [caminho] = getBezierPath({
     sourceX,
     sourceY,
@@ -339,6 +392,12 @@ function ArestaCurva({
   );
 }
 
+
+// ======================================================
+// RESPOSTA DA API PYTHON
+// ======================================================
+
+// Estrutura dos dados retornados pelo Python.
 interface RespostaImagem {
   sucesso: boolean;
   caminho?: string;
@@ -349,53 +408,174 @@ interface RespostaImagem {
   mensagem?: string;
 }
 
+
+// ======================================================
+// COMUNICAÇÃO COM PYTHON
+// ======================================================
+
+// Define as funções disponíveis na API do PyWebView.
 declare global {
   interface Window {
     pywebview?: {
       api: {
+
+        // Abre a janela para selecionar uma imagem.
         selecionar_imagem: () => Promise<RespostaImagem | null>;
 
-        processar_tons_de_cinza: () => Promise<RespostaImagem>;
+        // Recebe a imagem de entrada e converte para tons de cinza.
+        processar_tons_de_cinza: (
+          imagemEntrada: string
+        ) => Promise<RespostaImagem>;
+
+        // Recebe a imagem de entrada e aplica brilho e contraste.
+        processar_brilho_contraste: (
+          imagemEntrada: string,
+          brilho: number,
+          contraste: number
+        ) => Promise<RespostaImagem>;
       };
     };
   }
 }
 
+
+// ======================================================
+// COMPONENTE PRINCIPAL
+// ======================================================
+
 function App() {
+
+  // ----------------------------------------------------
+  // ESTADOS DA APLICAÇÃO
+  // ----------------------------------------------------
+
   const [blocoSelecionado, setBlocoSelecionado] =
     useState<TipoBloco | null>(null);
 
-  const [noSelecionadoId, setNoSelecionadoId] = useState<string | null>(null);
-  const [nos, setNos, aoAlterarNos] = useNodesState<NoFluxo>(nosIniciais);
-  const [arestas, setArestas, aoAlterarArestas] = useEdgesState(arestasIniciais);
-  const [instanciaFluxo, setInstanciaFluxo] = useState<ReactFlowInstance<NoFluxo, Edge> | null>(null);
-  const [caminhoImagem, setCaminhoImagem] = useState<string | null>(null);
+  // Identificador do nó selecionado no workspace.
+  const [noSelecionadoId, setNoSelecionadoId] =
+    useState<string | null>(null);
+
+  // Lista de blocos e conexões do React Flow.
+  const [nos, setNos, aoAlterarNos] =
+    useNodesState<NoFluxo>(nosIniciais);
+
+  const [arestas, setArestas, aoAlterarArestas] =
+    useEdgesState(arestasIniciais);
+
+  // Instância do React Flow, utilizada para posicionar novos blocos.
+  const [instanciaFluxo, setInstanciaFluxo] =
+    useState<ReactFlowInstance<NoFluxo, Edge> | null>(null);
+
+  // Caminho da imagem selecionada no computador.
+  const [caminhoImagem, setCaminhoImagem] =
+    useState<string | null>(null);
+
+  // Parâmetros de brilho e contraste.
   const [brilho, setBrilho] = useState(35);
   const [contraste, setContraste] = useState(0);
-  const [tamanhoMascara, setTamanhoMascara] = useState('3');
-  const [limiar, setLimiar] = useState<number>(128);
-  const [operacaoMorfologica, setOperacaoMorfologica] = useState('erosao');
-  const [tamanhoElemento, setTamanhoElemento] = useState('3');
-  const [elementoEstruturante, setElementoEstruturante] = useState<number[]>(Array(9).fill(1));
 
+  // Parâmetros da convolução.
+  const [tamanhoMascara, setTamanhoMascara] = useState('3');
+
+  // Parâmetros da segmentação.
+  const [limiar, setLimiar] = useState<number>(128);
+
+  // Parâmetros da morfologia.
+  const [operacaoMorfologica, setOperacaoMorfologica] =
+    useState('erosao');
+
+  const [tamanhoElemento, setTamanhoElemento] =
+    useState('3');
+
+  const [elementoEstruturante, setElementoEstruturante] =
+    useState<number[]>(Array(9).fill(1));
+
+
+  // ----------------------------------------------------
+  // BLOCO E IMAGEM SELECIONADOS
+  // ----------------------------------------------------
+
+  // Recupera as informações do bloco selecionado.
   const blocoAtual = blocos.find(
     (bloco) => bloco.id === blocoSelecionado
   );
 
+  // Recupera o nó selecionado no workspace.
   const noSelecionado = nos.find(
-  (no) => no.id === noSelecionadoId
-);
+    (no) => no.id === noSelecionadoId
+  );
 
-const imagemSaidaAtual =
-  noSelecionado?.data.imagemSaidaBase64 ??
-  (blocoSelecionado === 'entrada'
-    ? noSelecionado?.data.imagemBase64
-    : null);
+  // Imagem de saída do bloco selecionado.
+  const imagemSaidaAtual =
+    noSelecionado?.data.imagemSaidaBase64 ??
+    (blocoSelecionado === 'entrada'
+      ? noSelecionado?.data.imagemBase64
+      : null);
 
+
+  // ----------------------------------------------------
+  // IDENTIFICAÇÃO DA IMAGEM DE ENTRADA
+  // ----------------------------------------------------
+
+  /*
+   * Busca a imagem que chega ao bloco selecionado.
+   *
+   * Se o bloco anterior for o bloco de entrada,
+   * utiliza a imagem carregada nele.
+   *
+   * Se o bloco anterior for um bloco de processamento,
+   * utiliza a imagem de saída produzida por ele.
+   *
+   * Assim, cada bloco recebe a imagem do bloco
+   * imediatamente anterior na conexão.
+   */
+
+  function obterImagemDeEntrada(noId: string): string | null {
+
+    // Localiza a conexão que chega ao bloco selecionado.
+    const conexoesEntrada = arestas.filter(
+      (aresta) => aresta.target === noId
+    );
+
+    // Neste momento, os blocos de processamento
+    // trabalham com apenas uma imagem de entrada.
+    if (conexoesEntrada.length !== 1) {
+      return null;
+    }
+
+    // Identifica o bloco conectado anteriormente.
+    const idBlocoAnterior = conexoesEntrada[0].source;
+
+    const blocoAnterior = nos.find(
+      (no) => no.id === idBlocoAnterior
+    );
+
+    if (!blocoAnterior) {
+      return null;
+    }
+
+    // Se for o bloco de entrada, retorna a imagem original.
+    if (blocoAnterior.data.bloco.id === 'entrada') {
+      return blocoAnterior.data.imagemBase64 ?? null;
+    }
+
+    // Para os demais blocos, retorna a imagem processada.
+    return blocoAnterior.data.imagemSaidaBase64 ?? null;
+  }
+
+
+  // Tipos de arestas utilizados pelo React Flow.
   const tiposDeAresta = {
     curva: ArestaCurva,
   };
 
+
+  // ====================================================
+  // ADIÇÃO E ORGANIZAÇÃO DOS BLOCOS
+  // ====================================================
+
+  // Inicia o arraste de um bloco da biblioteca.
   function iniciarArraste(
     evento: React.DragEvent,
     bloco: Bloco
@@ -408,11 +588,15 @@ const imagemSaidaAtual =
     evento.dataTransfer.effectAllowed = 'move';
   }
 
+
+  // Permite soltar um bloco no workspace.
   function permitirSoltar(evento: React.DragEvent) {
     evento.preventDefault();
     evento.dataTransfer.dropEffect = 'move';
   }
 
+
+  // Cria um novo bloco no workspace.
   function soltarBloco(evento: React.DragEvent) {
     evento.preventDefault();
 
@@ -420,63 +604,92 @@ const imagemSaidaAtual =
       'application/pse-image'
     );
 
-    const bloco = blocos.find((item) => item.id === idBloco);
+    const bloco = blocos.find(
+      (item) => item.id === idBloco
+    );
 
     if (!bloco || !instanciaFluxo) return;
 
+    // Converte a posição do mouse para a posição do fluxo.
     const posicao = instanciaFluxo.screenToFlowPosition({
       x: evento.clientX,
       y: evento.clientY,
     });
 
-    const imagemEntrada = nos.find(
-  (no) => no.data.bloco.id === 'entrada'
-)?.data.imagemBase64 ?? null;
-
-const novoNo: NoFluxo = {
-  id: `${bloco.id}-${Date.now()}`,
-  type: 'bloco',
-  position: posicao,
-  data: {
-    bloco,
-    imagemBase64: bloco.id === 'cinza' ? imagemEntrada : null,
-  },
-};
+    /*
+     * Cria o novo nó sem copiar a imagem original.
+     *
+     * A imagem será recebida do bloco anterior
+     * quando o processamento for executado.
+     */
+    const novoNo: NoFluxo = {
+      id: `${bloco.id}-${Date.now()}`,
+      type: 'bloco',
+      position: posicao,
+      data: {
+        bloco,
+        imagemBase64: null,
+        imagemSaidaBase64: null,
+      },
+    };
 
     setNos((atuais) => [...atuais, novoNo]);
+
+    // Seleciona automaticamente o bloco recém-criado.
     setBlocoSelecionado(bloco.id);
     setNoSelecionadoId(novoNo.id);
   }
 
 
+  // ====================================================
+  // CARREGAMENTO DE IMAGENS
+  // ====================================================
+
   async function selecionarImagem() {
+
     if (!window.pywebview) {
-      alert('A seleção de imagens está disponível apenas na aplicação desktop.');
+      alert(
+        'A seleção de imagens está disponível apenas na aplicação desktop.'
+      );
       return;
     }
 
     try {
-      const resposta = await window.pywebview.api.selecionar_imagem();
+      // Solicita ao Python que abra a janela de seleção.
+      const resposta =
+        await window.pywebview.api.selecionar_imagem();
 
+      // O usuário pode cancelar a seleção.
       if (!resposta) {
         return;
       }
 
       if (!resposta.sucesso) {
-        alert(resposta.mensagem || 'Não foi possível carregar a imagem.');
+        alert(
+          resposta.mensagem ||
+          'Não foi possível carregar a imagem.'
+        );
         return;
       }
 
+      // Armazena o caminho da imagem selecionada.
       setCaminhoImagem(resposta.caminho || null);
 
+      /*
+       * Guarda a imagem somente nos blocos de entrada.
+       *
+       * Os blocos de processamento receberão suas imagens
+       * por meio das conexões do fluxo.
+       */
       setNos((atuais) =>
         atuais.map((no) =>
-          no.data.bloco.id === 'entrada' || no.data.bloco.id === 'cinza'
+          no.data.bloco.id === 'entrada'
             ? {
                 ...no,
                 data: {
                   ...no.data,
                   imagemBase64: resposta.imagem || null,
+                  imagemSaidaBase64: null,
                 },
               }
             : no
@@ -485,7 +698,12 @@ const novoNo: NoFluxo = {
 
       console.log('Imagem carregada com sucesso!');
       console.log('Nome:', resposta.nome);
-      console.log('Dimensões:', resposta.largura, 'x', resposta.altura);
+      console.log(
+        'Dimensões:',
+        resposta.largura,
+        'x',
+        resposta.altura
+      );
 
     } catch (erro) {
       console.error('Erro ao selecionar imagem:', erro);
@@ -493,30 +711,107 @@ const novoNo: NoFluxo = {
     }
   }
 
+
+  // ====================================================
+  // EXECUÇÃO DO PROCESSAMENTO
+  // ====================================================
+
   async function executarFluxo() {
+
+    // Verifica se existe um bloco selecionado.
     if (!noSelecionadoId || !blocoSelecionado) {
-      alert('Selecione um bloco no fluxo antes de executar.');
+      alert(
+        'Selecione um bloco no fluxo antes de executar.'
+      );
       return;
     }
 
-    if (blocoSelecionado !== 'cinza') {
-      alert('Por enquanto, o processamento implementado é Tons de cinza.');
+    // Por enquanto, somente estes dois blocos estão integrados.
+    if (
+      blocoSelecionado !== 'cinza' &&
+      blocoSelecionado !== 'brilho'
+    ) {
+      alert(
+        'Este bloco ainda não possui processamento implementado.'
+      );
       return;
     }
 
+    // Verifica se a aplicação está sendo executada no desktop.
     if (!window.pywebview) {
-      alert('O processamento está disponível apenas na aplicação desktop.');
+      alert(
+        'O processamento está disponível apenas na aplicação desktop.'
+      );
+      return;
+    }
+
+    /*
+     * Recupera a imagem recebida pela conexão.
+     *
+     * Não utiliza mais diretamente a imagem original:
+     * utiliza a saída do bloco conectado anteriormente.
+     */
+    const imagemEntrada = obterImagemDeEntrada(noSelecionadoId);
+
+    if (!imagemEntrada) {
+      alert(
+        'Não foi possível obter a imagem de entrada. ' +
+        'Verifique se o bloco anterior está conectado e se já foi executado.'
+      );
       return;
     }
 
     try {
-      const resposta = await window.pywebview.api.processar_tons_de_cinza();
 
+      let resposta: RespostaImagem;
+
+      // ------------------------------------------------
+      // PROCESSAMENTO DE TONS DE CINZA
+      // ------------------------------------------------
+
+      if (blocoSelecionado === 'cinza') {
+
+        // Envia a imagem recebida para o processamento Python.
+        resposta =
+          await window.pywebview.api.processar_tons_de_cinza(
+            imagemEntrada
+          );
+
+      }
+
+      // ------------------------------------------------
+      // PROCESSAMENTO DE BRILHO E CONTRASTE
+      // ------------------------------------------------
+
+      else {
+
+        // Envia imagem e parâmetros para o Python.
+        resposta =
+          await window.pywebview.api.processar_brilho_contraste(
+            imagemEntrada,
+            brilho,
+            contraste
+          );
+      }
+
+      // Verifica se o Python conseguiu processar a imagem.
       if (!resposta.sucesso || !resposta.imagem) {
-        alert(resposta.mensagem || 'Não foi possível processar a imagem.');
+        alert(
+          resposta.mensagem ||
+          'Não foi possível processar a imagem.'
+        );
         return;
       }
 
+      /*
+       * Atualiza o bloco selecionado.
+       *
+       * imagemBase64:
+       * Guarda a imagem recebida do bloco anterior.
+       *
+       * imagemSaidaBase64:
+       * Guarda o resultado produzido pelo processamento.
+       */
       setNos((atuais) =>
         atuais.map((no) =>
           no.id === noSelecionadoId
@@ -524,6 +819,7 @@ const novoNo: NoFluxo = {
                 ...no,
                 data: {
                   ...no.data,
+                  imagemBase64: imagemEntrada,
                   imagemSaidaBase64: resposta.imagem,
                 },
               }
@@ -531,47 +827,87 @@ const novoNo: NoFluxo = {
         )
       );
 
-      console.log('Imagem convertida para tons de cinza!');
-      console.log('Dimensões:', resposta.largura, 'x', resposta.altura);
+      // Mensagem de sucesso no console.
+      console.log(
+        blocoSelecionado === 'cinza'
+          ? 'Imagem convertida para tons de cinza!'
+          : 'Brilho e contraste aplicados com sucesso!'
+      );
+
+      console.log(
+        'Dimensões:',
+        resposta.largura,
+        'x',
+        resposta.altura
+      );
 
     } catch (erro) {
-      console.error('Erro ao executar processamento:', erro);
-      alert('Ocorreu um erro ao processar a imagem.');
+      console.error(
+        'Erro ao executar processamento:',
+        erro
+      );
+
+      alert(
+        'Ocorreu um erro ao processar a imagem.'
+      );
     }
   }
 
+
+  // ====================================================
+  // PAINEL DE PROPRIEDADES
+  // ====================================================
+
   function renderizarPropriedades() {
+
+    // Caso nenhum bloco esteja selecionado.
     if (!blocoAtual) {
       return (
         <div className="painel-vazio">
+
           <div className="icone-vazio">
             <MousePointer2 size={25} />
           </div>
+
           <h3>Nenhum bloco selecionado</h3>
+
           <p>
             Selecione um bloco no workspace para visualizar
             e editar suas propriedades.
           </p>
+
           <div className="dica-selecao">
             <Info size={15} />
-            <span>Clique em qualquer bloco para começar.</span>
+            <span>
+              Clique em qualquer bloco para começar.
+            </span>
           </div>
+
         </div>
       );
     }
 
+    // Define as propriedades de acordo com o bloco selecionado.
     switch (blocoSelecionado) {
+
+      // ------------------------------------------------
+      // TONS DE CINZA
+      // ------------------------------------------------
+
       case 'cinza':
         return (
           <div className="conteudo-propriedades">
+
             <div className="grupo-parametro">
               <label>Operação</label>
+
               <div className="informacao-formato">
                 <Droplets size={17} />
                 Conversão para escala de cinza
               </div>
             </div>
 
+            {/* Imagem recebida do bloco anterior. */}
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
 
@@ -584,11 +920,14 @@ const novoNo: NoFluxo = {
               ) : (
                 <div className="previsao-vazia">
                   <Image size={26} />
-                  <span>Aguardando imagem de entrada</span>
+                  <span>
+                    Aguardando imagem de entrada
+                  </span>
                 </div>
               )}
             </div>
 
+            {/* Resultado produzido pelo bloco. */}
             <div className="grupo-parametro">
               <label>Imagem de saída</label>
 
@@ -601,7 +940,9 @@ const novoNo: NoFluxo = {
               ) : (
                 <div className="previsao-vazia">
                   <Image size={26} />
-                  <span>Aguardando processamento</span>
+                  <span>
+                    Aguardando processamento
+                  </span>
                 </div>
               )}
             </div>
@@ -613,14 +954,22 @@ const novoNo: NoFluxo = {
                 representada por diferentes intensidades de cinza.
               </span>
             </div>
+
           </div>
         );
+
+
+      // ------------------------------------------------
+      // DIFERENÇA ENTRE IMAGENS
+      // ------------------------------------------------
 
       case 'diferenca':
         return (
           <div className="conteudo-propriedades">
+
             <div className="grupo-parametro">
               <label>Operação</label>
+
               <div className="informacao-formato">
                 <Images size={17} />
                 Diferença absoluta entre imagens
@@ -629,6 +978,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de entrada 1</label>
+
               <div className="informacao-formato">
                 <Image size={17} />
                 Primeira imagem conectada ao bloco
@@ -637,6 +987,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de entrada 2</label>
+
               <div className="informacao-formato">
                 <Image size={17} />
                 Segunda imagem conectada ao bloco
@@ -645,6 +996,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de saída</label>
+
               <div className="informacao-formato">
                 Imagem resultante da diferença
               </div>
@@ -658,17 +1010,27 @@ const novoNo: NoFluxo = {
                 devem possuir as mesmas dimensões.
               </span>
             </div>
+
           </div>
         );
+
+
+      // ------------------------------------------------
+      // MORFOLOGIA
+      // ------------------------------------------------
 
       case 'morfologia':
         return (
           <div className="conteudo-propriedades">
+
             <div className="grupo-parametro">
               <label>Operação morfológica</label>
+
               <select
                 value={operacaoMorfologica}
-                onChange={(e) => setOperacaoMorfologica(e.target.value)}
+                onChange={(e) =>
+                  setOperacaoMorfologica(e.target.value)
+                }
               >
                 <option value="erosao">Erosão</option>
                 <option value="dilatacao">Dilatação</option>
@@ -679,9 +1041,12 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Elemento estruturante</label>
+
               <select
                 value={tamanhoElemento}
-                onChange={(e) => setTamanhoElemento(e.target.value)}
+                onChange={(e) =>
+                  setTamanhoElemento(e.target.value)
+                }
               >
                 <option value="3">3 × 3</option>
                 <option value="5">5 × 5</option>
@@ -695,7 +1060,8 @@ const novoNo: NoFluxo = {
               <div
                 className="grade-mascara"
                 style={{
-                  gridTemplateColumns: `repeat(${Number(tamanhoElemento)}, 1fr)`,
+                  gridTemplateColumns:
+                    `repeat(${Number(tamanhoElemento)}, 1fr)`,
                 }}
               >
                 {Array.from(
@@ -708,7 +1074,9 @@ const novoNo: NoFluxo = {
                       onClick={() => {
                         setElementoEstruturante((atual) => {
                           const novo = [...atual];
+
                           novo[i] = novo[i] === 1 ? 0 : 1;
+
                           return novo;
                         });
                       }}
@@ -726,6 +1094,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
+
               <div className="informacao-formato">
                 <Image size={17} />
                 Imagem binária
@@ -734,6 +1103,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de saída</label>
+
               <div className="informacao-formato">
                 <Shapes size={17} />
                 Imagem processada
@@ -742,25 +1112,37 @@ const novoNo: NoFluxo = {
 
             <div className="dica-parametro">
               <Info size={16} />
+
               <span>
                 {operacaoMorfologica === 'erosao' &&
                   'A erosão reduz as regiões brancas da imagem.'}
+
                 {operacaoMorfologica === 'dilatacao' &&
                   'A dilatação expande as regiões brancas da imagem.'}
+
                 {operacaoMorfologica === 'abertura' &&
                   'A abertura realiza erosão seguida de dilatação.'}
+
                 {operacaoMorfologica === 'fechamento' &&
                   'O fechamento realiza dilatação seguida de erosão.'}
               </span>
             </div>
+
           </div>
         );
+
+
+      // ------------------------------------------------
+      // COMPLEMENTO
+      // ------------------------------------------------
 
       case 'complemento':
         return (
           <div className="conteudo-propriedades">
+
             <div className="grupo-parametro">
               <label>Operação</label>
+
               <div className="informacao-formato">
                 <Contrast size={17} />
                 Complemento da imagem
@@ -769,6 +1151,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
+
               <div className="informacao-formato">
                 <Image size={17} />
                 Imagem recebida do bloco anterior
@@ -777,6 +1160,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de saída</label>
+
               <div className="informacao-formato">
                 Imagem complementar
               </div>
@@ -784,19 +1168,28 @@ const novoNo: NoFluxo = {
 
             <div className="dica-parametro">
               <Info size={16} />
+
               <span>
                 Inverte a intensidade dos pixels da imagem,
                 produzindo seu negativo.
               </span>
             </div>
+
           </div>
         );
+
+
+      // ------------------------------------------------
+      // SEGMENTAÇÃO
+      // ------------------------------------------------
 
       case 'segmentacao':
         return (
           <div className="conteudo-propriedades">
+
             <div className="grupo-parametro">
               <label>Técnica de segmentação</label>
+
               <div className="informacao-formato">
                 <Scan size={17} />
                 Limiarização
@@ -804,9 +1197,12 @@ const novoNo: NoFluxo = {
             </div>
 
             <div className="grupo-parametro">
+
               <div className="linha-parametro">
                 <label>Valor do limiar</label>
-                <span className="valor-parametro">{limiar}</span>
+                <span className="valor-parametro">
+                  {limiar}
+                </span>
               </div>
 
               <input
@@ -814,7 +1210,9 @@ const novoNo: NoFluxo = {
                 min="0"
                 max="255"
                 value={limiar}
-                onChange={(e) => setLimiar(Number(e.target.value))}
+                onChange={(e) =>
+                  setLimiar(Number(e.target.value))
+                }
               />
 
               <div className="limites-range">
@@ -822,10 +1220,12 @@ const novoNo: NoFluxo = {
                 <span>128</span>
                 <span>255</span>
               </div>
+
             </div>
 
             <div className="grupo-parametro">
               <label>Tipo de saída</label>
+
               <div className="informacao-formato">
                 Imagem binária (preto e branco)
               </div>
@@ -833,6 +1233,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
+
               <div className="informacao-formato">
                 <Image size={17} />
                 Imagem em tons de cinza
@@ -841,6 +1242,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de saída</label>
+
               <div className="informacao-formato">
                 <Contrast size={17} />
                 Imagem segmentada
@@ -849,19 +1251,28 @@ const novoNo: NoFluxo = {
 
             <div className="dica-parametro">
               <Info size={16} />
+
               <span>
                 Pixels com intensidade maior ou igual ao limiar
                 serão brancos. Os demais serão pretos.
               </span>
             </div>
+
           </div>
         );
+
+
+      // ------------------------------------------------
+      // ENTRADA
+      // ------------------------------------------------
 
       case 'entrada':
         return (
           <div className="conteudo-propriedades">
+
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
+
               <button
                 className="botao-upload"
                 onClick={selecionarImagem}
@@ -876,27 +1287,39 @@ const novoNo: NoFluxo = {
                   : 'Nenhuma imagem selecionada'}
               </small>
             </div>
+
             <div className="grupo-parametro">
               <label>Formato aceito</label>
+
               <div className="informacao-formato">
                 <Image size={17} />
                 PNG
               </div>
             </div>
+
             <div className="grupo-parametro">
               <label>Conversão</label>
+
               <div className="informacao-formato">
                 Escala de cinza
               </div>
             </div>
+
           </div>
         );
-      
+
+
+      // ------------------------------------------------
+      // SALVAR IMAGEM
+      // ------------------------------------------------
+
       case 'salvar':
         return (
           <div className="conteudo-propriedades">
+
             <div className="grupo-parametro">
               <label>Nome do arquivo</label>
+
               <input
                 className="campo-nome-arquivo"
                 type="text"
@@ -907,6 +1330,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Formato de saída</label>
+
               <div className="informacao-formato">
                 <Image size={17} />
                 PNG
@@ -915,6 +1339,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
+
               <div className="informacao-formato">
                 <Image size={17} />
                 Imagem recebida do bloco anterior
@@ -923,70 +1348,140 @@ const novoNo: NoFluxo = {
 
             <div className="dica-parametro">
               <Info size={16} />
+
               <span>
                 A imagem processada será salva em formato PNG
                 com o nome definido acima.
               </span>
             </div>
+
           </div>
         );
+
+
+      // ------------------------------------------------
+      // BRILHO E CONTRASTE
+      // ------------------------------------------------
 
       case 'brilho':
         return (
           <div className="conteudo-propriedades">
+
+            {/* Imagem recebida do bloco anterior. */}
             <div className="grupo-parametro">
+              <label>Imagem de entrada</label>
+
+              {noSelecionado?.data.imagemBase64 ? (
+                <img
+                  src={noSelecionado.data.imagemBase64}
+                  alt="Imagem original"
+                  className="imagem-previa-propriedades"
+                />
+              ) : (
+                <div className="imagem-placeholder">
+                  Nenhuma imagem de entrada
+                </div>
+              )}
+            </div>
+
+            {/* Controle de brilho. */}
+            <div className="grupo-parametro">
+
               <div className="linha-parametro">
                 <label>Intensidade do brilho</label>
-                <span className="valor-parametro">{brilho}</span>
+
+                <span className="valor-parametro">
+                  {brilho}
+                </span>
               </div>
+
               <input
                 type="range"
                 min="-255"
                 max="255"
                 value={brilho}
-                onChange={(e) => setBrilho(Number(e.target.value))}
+                onChange={(e) =>
+                  setBrilho(Number(e.target.value))
+                }
               />
+
               <div className="limites-range">
                 <span>-255</span>
                 <span>0</span>
                 <span>+255</span>
               </div>
+
             </div>
 
+            {/* Controle de contraste. */}
             <div className="grupo-parametro">
+
               <div className="linha-parametro">
                 <label>Contraste</label>
-                <span className="valor-parametro">{contraste}</span>
+
+                <span className="valor-parametro">
+                  {contraste}
+                </span>
               </div>
+
               <input
                 type="range"
                 min="-100"
                 max="100"
                 value={contraste}
-                onChange={(e) => setContraste(Number(e.target.value))}
+                onChange={(e) =>
+                  setContraste(Number(e.target.value))
+                }
               />
+
               <div className="limites-range">
                 <span>-100</span>
                 <span>0</span>
                 <span>+100</span>
               </div>
+
+            </div>
+
+            {/* Imagem produzida pelo processamento. */}
+            <div className="grupo-parametro">
+              <label>Imagem de saída</label>
+
+              {noSelecionado?.data.imagemSaidaBase64 ? (
+                <img
+                  src={noSelecionado.data.imagemSaidaBase64}
+                  alt="Imagem com brilho e contraste ajustados"
+                  className="imagem-previa-propriedades"
+                />
+              ) : (
+                <div className="imagem-placeholder">
+                  Execute o processamento para visualizar o resultado
+                </div>
+              )}
             </div>
 
             <div className="dica-parametro">
               <Info size={16} />
+
               <span>
-                Os valores serão aplicados à imagem quando
-                implementarmos o processamento.
+                Os ajustes são aplicados individualmente aos canais RGB da imagem.
               </span>
             </div>
+
           </div>
         );
+
+
+      // ------------------------------------------------
+      // CONVOLUÇÃO
+      // ------------------------------------------------
 
       case 'convolucao':
         return (
           <div className="conteudo-propriedades">
+
             <div className="grupo-parametro">
               <label>Máscara de convolução</label>
+
               <select defaultValue="media">
                 <option value="media">Média</option>
                 <option value="mediana">Mediana</option>
@@ -997,9 +1492,12 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Tamanho da máscara</label>
+
               <select
                 value={tamanhoMascara}
-                onChange={(e) => setTamanhoMascara(e.target.value)}
+                onChange={(e) =>
+                  setTamanhoMascara(e.target.value)
+                }
               >
                 <option value="3">3 × 3</option>
                 <option value="5">5 × 5</option>
@@ -1010,6 +1508,7 @@ const novoNo: NoFluxo = {
 
             <div className="grupo-parametro">
               <label>Pesos da máscara</label>
+
               <div className="grade-mascara">
                 {Array.from(
                   { length: Number(tamanhoMascara) ** 2 },
@@ -1023,45 +1522,70 @@ const novoNo: NoFluxo = {
                   )
                 )}
               </div>
-              <small>Valores demonstrativos da máscara.</small>
+
+              <small>
+                Valores demonstrativos da máscara.
+              </small>
             </div>
+
           </div>
         );
+
+
+      // ------------------------------------------------
+      // EXIBIÇÃO
+      // ------------------------------------------------
 
       case 'exibicao':
         return (
           <div className="conteudo-propriedades">
+
             <div className="grupo-parametro">
               <label>Visualização</label>
+
               <div className="informacao-formato">
                 <Eye size={17} />
                 Tons de cinza
               </div>
             </div>
+
             <div className="grupo-parametro">
               <label>Imagem de saída</label>
+
               <div className="previsao-vazia">
                 <Image size={26} />
                 <span>Aguardando imagem</span>
               </div>
             </div>
+
           </div>
         );
+
 
       default:
         return null;
     }
   }
 
+
+  // ====================================================
+  // INTERFACE PRINCIPAL
+  // ====================================================
+
   return (
     <div className="aplicacao">
 
-      {/* CABEÇALHO */}
+      {/* =================================================
+          CABEÇALHO
+      ================================================= */}
+
       <header className="cabecalho">
+
         <div className="marca">
           <div className="marca-icone">
             <Cat size={25} strokeWidth={2.2} />
           </div>
+
           <div className="marca-texto">
             <h1>PSE-Image</h1>
             <span>IMAGE PROCESSING STUDIO</span>
@@ -1074,168 +1598,286 @@ const novoNo: NoFluxo = {
             Projeto sem título
             <ChevronDown size={15} />
           </div>
+
           <span className="separador" />
-          <span className="status-salvo">Todas as alterações salvas</span>
+
+          <span className="status-salvo">
+            Todas as alterações salvas
+          </span>
         </div>
 
         <div className="cabecalho-acoes">
-          <button className="botao-icone" title="Configurações">
+
+          <button
+            className="botao-icone"
+            title="Configurações"
+          >
             <Settings2 size={19} />
           </button>
-          <button className="botao-executar" onClick={executarFluxo}>
+
+          <button
+            className="botao-executar"
+            onClick={executarFluxo}
+          >
             <Play size={16} fill="currentColor" />
             Executar fluxo
           </button>
+
         </div>
       </header>
 
-      {/* ÁREA PRINCIPAL */}
+
+      {/* =================================================
+          ÁREA PRINCIPAL
+      ================================================= */}
+
       <main className="conteudo-principal">
 
-        {/* MENU ESQUERDO */}
+
+        {/* ===============================================
+            MENU LATERAL ESQUERDO
+        =============================================== */}
+
         <aside className="menu-lateral">
+
           <div className="titulo-secao">
             <div>
               <Layers size={17} />
               <span>BIBLIOTECA</span>
             </div>
-            <button className="botao-pequeno" title="Adicionar bloco">
+
+            <button
+              className="botao-pequeno"
+              title="Adicionar bloco"
+            >
               <Plus size={17} />
             </button>
           </div>
 
+
+          {/* Campo de busca. */}
           <div className="busca-blocos">
             <Search size={16} />
             <input placeholder="Buscar blocos..." />
           </div>
 
+
+          {/* Categoria: entrada. */}
           <div className="categoria-blocos">
+
             <span className="categoria-titulo azul-texto">
               ENTRADA
             </span>
-            {blocos.filter(b => b.categoria === 'Entrada').map(bloco => {
-              const Icone = bloco.icone;
-              return (
-                <button
-                  key={bloco.id}
-                  className="item-biblioteca"
-                  draggable
-                  onDragStart={(evento) => iniciarArraste(evento, bloco)}
-                  onClick={() => {
-                    setBlocoSelecionado(bloco.id);
-                    setNoSelecionadoId(null);
-                  }}
-                >
-                  <span className={`item-icone ${bloco.cor}`}>
-                    <Icone size={17} />
-                  </span>
-                  <span>{bloco.titulo}</span>
-                </button>
-              );
-            })}
+
+            {blocos
+              .filter((b) => b.categoria === 'Entrada')
+              .map((bloco) => {
+                const Icone = bloco.icone;
+
+                return (
+                  <button
+                    key={bloco.id}
+                    className="item-biblioteca"
+                    draggable
+                    onDragStart={(evento) =>
+                      iniciarArraste(evento, bloco)
+                    }
+                    onClick={() => {
+                      setBlocoSelecionado(bloco.id);
+                      setNoSelecionadoId(null);
+                    }}
+                  >
+                    <span className={`item-icone ${bloco.cor}`}>
+                      <Icone size={17} />
+                    </span>
+
+                    <span>{bloco.titulo}</span>
+                  </button>
+                );
+              })}
+
           </div>
 
+
+          {/* Categoria: processamento. */}
           <div className="categoria-blocos">
+
             <span className="categoria-titulo rosa-texto">
               PROCESSAMENTO
             </span>
-            {blocos.filter(b => b.categoria !== 'Entrada' && b.categoria !== 'Saída').map(bloco => {
-              const Icone = bloco.icone;
-              return (
-                <button
-                  key={bloco.id}
-                  className="item-biblioteca"
-                  draggable
-                  onDragStart={(evento) => iniciarArraste(evento, bloco)}
-                  onClick={() => {
-                    setBlocoSelecionado(bloco.id);
-                    setNoSelecionadoId(null);
-                  }}
-                >
-                  <span className={`item-icone ${bloco.cor}`}>
-                    <Icone size={17} />
-                  </span>
-                  <span>{bloco.titulo}</span>
-                </button>
-              );
-            })}
+
+            {blocos
+              .filter(
+                (b) =>
+                  b.categoria !== 'Entrada' &&
+                  b.categoria !== 'Saída'
+              )
+              .map((bloco) => {
+                const Icone = bloco.icone;
+
+                return (
+                  <button
+                    key={bloco.id}
+                    className="item-biblioteca"
+                    draggable
+                    onDragStart={(evento) =>
+                      iniciarArraste(evento, bloco)
+                    }
+                    onClick={() => {
+                      setBlocoSelecionado(bloco.id);
+                      setNoSelecionadoId(null);
+                    }}
+                  >
+                    <span className={`item-icone ${bloco.cor}`}>
+                      <Icone size={17} />
+                    </span>
+
+                    <span>{bloco.titulo}</span>
+                  </button>
+                );
+              })}
+
           </div>
 
+
+          {/* Categoria: saída. */}
           <div className="categoria-blocos">
+
             <span className="categoria-titulo verde-texto">
               SAÍDA
             </span>
-            {blocos.filter(b => b.categoria === 'Saída').map(bloco => {
-              const Icone = bloco.icone;
-              return (
-                <button
-                  key={bloco.id}
-                  className="item-biblioteca"
-                  draggable
-                  onDragStart={(evento) => iniciarArraste(evento, bloco)}
-                  onClick={() => {
-                    setBlocoSelecionado(bloco.id);
-                    setNoSelecionadoId(null);
-                  }}
-                >
-                  <span className={`item-icone ${bloco.cor}`}>
-                    <Icone size={17} />
-                  </span>
-                  <span>{bloco.titulo}</span>
-                </button>
-              );
-            })}
+
+            {blocos
+              .filter((b) => b.categoria === 'Saída')
+              .map((bloco) => {
+                const Icone = bloco.icone;
+
+                return (
+                  <button
+                    key={bloco.id}
+                    className="item-biblioteca"
+                    draggable
+                    onDragStart={(evento) =>
+                      iniciarArraste(evento, bloco)
+                    }
+                    onClick={() => {
+                      setBlocoSelecionado(bloco.id);
+                      setNoSelecionadoId(null);
+                    }}
+                  >
+                    <span className={`item-icone ${bloco.cor}`}>
+                      <Icone size={17} />
+                    </span>
+
+                    <span>{bloco.titulo}</span>
+                  </button>
+                );
+              })}
+
           </div>
 
+
+          {/* Rodapé do menu lateral. */}
           <div className="menu-rodape">
             <Sparkles size={16} />
             <span>Organize seu fluxo de imagens</span>
           </div>
+
         </aside>
 
-        {/* WORKSPACE */}
+
+        {/* ===============================================
+            WORKSPACE
+        =============================================== */}
+
         <section className="workspace">
 
+          {/* Barra de ferramentas. */}
           <div className="barra-workspace">
+
             <div className="ferramentas">
-              <button className="ferramenta ativa" title="Selecionar">
+
+              <button
+                className="ferramenta ativa"
+                title="Selecionar"
+              >
                 <MousePointer2 size={17} />
               </button>
-              <button className="ferramenta" title="Desfazer">
+
+              <button
+                className="ferramenta"
+                title="Desfazer"
+              >
                 <Undo2 size={17} />
               </button>
-              <button className="ferramenta" title="Refazer">
+
+              <button
+                className="ferramenta"
+                title="Refazer"
+              >
                 <Redo2 size={17} />
               </button>
+
             </div>
+
 
             <div className="zoom-controles">
-              <button className="ferramenta" title="Diminuir zoom">
+
+              <button
+                className="ferramenta"
+                title="Diminuir zoom"
+              >
                 <ZoomOut size={16} />
               </button>
+
               <span>100%</span>
-              <button className="ferramenta" title="Aumentar zoom">
+
+              <button
+                className="ferramenta"
+                title="Aumentar zoom"
+              >
                 <ZoomIn size={16} />
               </button>
-              <button className="ferramenta" title="Centralizar">
+
+              <button
+                className="ferramenta"
+                title="Centralizar"
+              >
                 <Maximize size={16} />
               </button>
+
             </div>
+
           </div>
 
+
+          {/* Área de trabalho. */}
           <div className="area-trabalho">
+
             <div className="workspace-titulo">
+
               <div>
                 <Workflow size={18} />
                 <span>Meu fluxo de processamento</span>
               </div>
+
               <span className="workspace-subtitulo">
-                {nos.length} {nos.length === 1 ? 'bloco no fluxo' : 'blocos no fluxo'}
-                {blocoSelecionado ? ' · 1 selecionado' : ''}
+                {nos.length}{' '}
+                {nos.length === 1
+                  ? 'bloco no fluxo'
+                  : 'blocos no fluxo'}
+
+                {blocoSelecionado
+                  ? ' · 1 selecionado'
+                  : ''}
               </span>
+
             </div>
 
+
+            {/* Canvas do React Flow. */}
             <div className="fluxo-canvas">
+
               <ReactFlow
                 nodes={nos}
                 edges={arestas}
@@ -1246,6 +1888,8 @@ const novoNo: NoFluxo = {
                 edgeTypes={tiposDeAresta}
                 onNodesChange={aoAlterarNos}
                 onEdgesChange={aoAlterarArestas}
+
+                // Cria conexões entre os blocos.
                 onConnect={(conexao: Connection) =>
                   setArestas((atuais) =>
                     addEdge(
@@ -1266,14 +1910,19 @@ const novoNo: NoFluxo = {
                     ),
                   )
                 }
+
+                // Seleciona um bloco ao clicar nele.
                 onNodeClick={(_, no) => {
                   setBlocoSelecionado(no.data.bloco.id);
                   setNoSelecionadoId(no.id);
                 }}
+
+                // Limpa a seleção ao clicar no espaço vazio.
                 onPaneClick={() => {
                   setBlocoSelecionado(null);
                   setNoSelecionadoId(null);
                 }}
+
                 fitView
                 fitViewOptions={{ padding: 0.2 }}
                 minZoom={0.25}
@@ -1283,48 +1932,76 @@ const novoNo: NoFluxo = {
                 deleteKeyCode={['Backspace', 'Delete']}
                 proOptions={{ hideAttribution: true }}
               >
+
+                {/* Fundo pontilhado do workspace. */}
                 <Background
                   variant={BackgroundVariant.Dots}
                   gap={22}
                   size={1}
                   color="#373142"
                 />
+
+                {/* Controles de zoom. */}
                 <Controls showInteractive={false} />
+
               </ReactFlow>
+
             </div>
 
+
+            {/* Dica de utilização. */}
             <div className="dica-workspace">
               <MousePointer2 size={15} />
+
               Arraste os blocos para organizar. Conecte a saída à direita à entrada à esquerda.
             </div>
+
           </div>
+
         </section>
 
-        {/* PAINEL DIREITO */}
+
+        {/* ===============================================
+            PAINEL DIREITO DE PROPRIEDADES
+        =============================================== */}
+
         <aside className="painel-propriedades">
+
           <div className="painel-cabecalho">
+
             <div>
               <SlidersHorizontal size={18} />
               <span>PROPRIEDADES</span>
             </div>
-            <button className="botao-pequeno" title="Fechar painel">
+
+            <button
+              className="botao-pequeno"
+              title="Fechar painel"
+            >
               <X size={16} />
             </button>
+
           </div>
 
+
+          {/* Identificação e propriedades do bloco selecionado. */}
           {blocoAtual ? (
             <>
+
               <div className="painel-bloco-identificacao">
+
                 <div className={`painel-icone ${blocoAtual.cor}`}>
                   {(() => {
                     const Icone = blocoAtual.icone;
                     return <Icone size={22} />;
                   })()}
                 </div>
+
                 <div>
                   <h3>{blocoAtual.titulo}</h3>
                   <span>{blocoAtual.categoria}</span>
                 </div>
+
               </div>
 
               <div className="painel-divisor" />
@@ -1335,56 +2012,90 @@ const novoNo: NoFluxo = {
               </div>
 
               {renderizarPropriedades()}
+
             </>
           ) : (
             renderizarPropriedades()
           )}
-          
-          {blocoAtual && blocoAtual.id !== 'exibicao' && blocoAtual.id !== 'salvar' && blocoAtual.id !== 'cinza' && (
-            <div className="grupo-parametro grupo-previa-saida">
-              <label>Prévia da imagem de saída</label>
 
-              {imagemSaidaAtual ? (
-                <img
-                  className="imagem-previa-propriedades"
-                  src={imagemSaidaAtual}
-                  alt="Imagem de saída do bloco"
-                />
-              ) : (
-                <div className="previsao-vazia">
-                  <Image size={26} />
-                  <span>
-                    {noSelecionado
-                      ? 'Aguardando processamento'
-                      : 'Selecione um bloco no fluxo'}
-                  </span>
-                </div>
-              )}
 
-              {noSelecionado && (
-                <small>
-                  Bloco: {noSelecionado.data.bloco.titulo}
-                </small>
-              )}
-            </div>
-          )}
+          {/* Prévia de saída dos blocos que ainda não possuem
+              uma área específica de imagem no painel. */}
+          {blocoAtual &&
+            blocoAtual.id !== 'exibicao' &&
+            blocoAtual.id !== 'salvar' &&
+            blocoAtual.id !== 'cinza' &&
+            blocoAtual.id !== 'brilho' && (
 
+              <div className="grupo-parametro grupo-previa-saida">
+
+                <label>Prévia da imagem de saída</label>
+
+                {imagemSaidaAtual ? (
+                  <img
+                    className="imagem-previa-propriedades"
+                    src={imagemSaidaAtual}
+                    alt="Imagem de saída do bloco"
+                  />
+                ) : (
+                  <div className="previsao-vazia">
+                    <Image size={26} />
+
+                    <span>
+                      {noSelecionado
+                        ? 'Aguardando processamento'
+                        : 'Selecione um bloco no fluxo'}
+                    </span>
+                  </div>
+                )}
+
+                {noSelecionado && (
+                  <small>
+                    Bloco: {noSelecionado.data.bloco.titulo}
+                  </small>
+                )}
+
+              </div>
+
+            )}
+
+
+          {/* Rodapé do painel. */}
           <div className="painel-rodape">
             <Info size={15} />
-            <span>As configurações serão aplicadas ao executar o fluxo.</span>
+
+            <span>
+              As configurações serão aplicadas ao executar o fluxo.
+            </span>
           </div>
+
         </aside>
+
       </main>
 
-      {/* RODAPÉ */}
+
+      {/* =================================================
+          RODAPÉ
+      ================================================= */}
+
       <footer className="rodape">
+
         <div>
           <span className="rodape-ponto" />
+
           PSE-Image
-          <span className="rodape-separador">|</span>
+
+          <span className="rodape-separador">
+            |
+          </span>
+
           Ambiente local
         </div>
-        <span>Processamento e Análise de Imagens</span>
+
+        <span>
+          Processamento e Análise de Imagens
+        </span>
+
       </footer>
 
     </div>
