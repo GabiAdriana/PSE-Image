@@ -84,6 +84,21 @@ interface Bloco {
   icone: typeof Image;
 }
 
+// Parâmetros individuais de cada bloco do fluxo.
+interface ParametrosBloco {
+  brilho: number;
+  contraste: number;
+  limiar: number;
+
+  tipoMascara: string;
+  tamanhoMascara: string;
+  pesosMascara: number[];
+
+  operacaoMorfologica: string;
+  tamanhoElemento: string;
+  elementoEstruturante: number[];
+}
+
 // Lista de blocos disponíveis na biblioteca.
 const blocos: Bloco[] = [
   // ENTRADA
@@ -181,8 +196,25 @@ type NoFluxo = Node<{
   bloco: Bloco;
   imagemBase64?: string | null;
   imagemSaidaBase64?: string | null;
+  parametros?: ParametrosBloco;
 }, 'bloco'>;
 
+// Cria os parâmetros padrão de um novo bloco.
+function criarParametrosIniciais(): ParametrosBloco {
+  return {
+    brilho: 0,
+    contraste: 0,
+    limiar: 128,
+
+    tipoMascara: 'media',
+    tamanhoMascara: '3',
+    pesosMascara: Array(9).fill(1),
+
+    operacaoMorfologica: 'erosao',
+    tamanhoElemento: '3',
+    elementoEstruturante: Array(9).fill(1),
+  };
+}
 
 // ======================================================
 // COMPONENTE VISUAL DOS BLOCOS
@@ -267,87 +299,6 @@ const tiposDeNos: NodeTypes = {
   bloco: BlocoPersonalizado,
 };
 
-
-// ======================================================
-// FLUXO INICIAL
-// ======================================================
-
-// Blocos que aparecem inicialmente no workspace.
-const nosIniciais: NoFluxo[] = [
-  {
-    id: 'entrada-1',
-    type: 'bloco',
-    position: { x: 70, y: 155 },
-    data: { bloco: blocos[0] },
-  },
-  {
-    id: 'brilho-1',
-    type: 'bloco',
-    position: { x: 370, y: 155 },
-    data: { bloco: blocos[2] },
-  },
-  {
-    id: 'convolucao-1',
-    type: 'bloco',
-    position: { x: 670, y: 155 },
-    data: { bloco: blocos[3] },
-  },
-  {
-    id: 'exibicao-1',
-    type: 'bloco',
-    position: { x: 970, y: 155 },
-    data: { bloco: blocos[8] },
-  },
-];
-
-// Conexões iniciais entre os blocos.
-const arestasIniciais: Edge[] = [
-  {
-    id: 'conexao-entrada-brilho',
-    source: 'entrada-1',
-    target: 'brilho-1',
-    type: 'curva',
-    style: {
-      stroke: '#9d82c7',
-      strokeWidth: 2.5,
-      strokeLinecap: 'round',
-    },
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      color: '#9d82c7',
-    },
-  },
-  {
-    id: 'conexao-brilho-convolucao',
-    source: 'brilho-1',
-    target: 'convolucao-1',
-    type: 'curva',
-    style: {
-      stroke: '#9d82c7',
-      strokeWidth: 2.5,
-      strokeLinecap: 'round',
-    },
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      color: '#9d82c7',
-    },
-  },
-  {
-    id: 'conexao-convolucao-exibicao',
-    source: 'convolucao-1',
-    target: 'exibicao-1',
-    type: 'curva',
-    style: {
-      stroke: '#9d82c7',
-      strokeWidth: 2.5,
-      strokeLinecap: 'round',
-    },
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      color: '#9d82c7',
-    },
-  },
-];
 
 
 // ======================================================
@@ -456,12 +407,12 @@ function App() {
   const [noSelecionadoId, setNoSelecionadoId] =
     useState<string | null>(null);
 
-  // Lista de blocos e conexões do React Flow.
+  // O fluxo começa vazio. Os blocos serão adicionados pela biblioteca.
   const [nos, setNos, aoAlterarNos] =
-    useNodesState<NoFluxo>(nosIniciais);
+    useNodesState<NoFluxo>([]);
 
   const [arestas, setArestas, aoAlterarArestas] =
-    useEdgesState(arestasIniciais);
+    useEdgesState<Edge>([]);
 
   // Instância do React Flow, utilizada para posicionar novos blocos.
   const [instanciaFluxo, setInstanciaFluxo] =
@@ -470,26 +421,6 @@ function App() {
   // Caminho da imagem selecionada no computador.
   const [caminhoImagem, setCaminhoImagem] =
     useState<string | null>(null);
-
-  // Parâmetros de brilho e contraste.
-  const [brilho, setBrilho] = useState(35);
-  const [contraste, setContraste] = useState(0);
-
-  // Parâmetros da convolução.
-  const [tamanhoMascara, setTamanhoMascara] = useState('3');
-
-  // Parâmetros da segmentação.
-  const [limiar, setLimiar] = useState<number>(128);
-
-  // Parâmetros da morfologia.
-  const [operacaoMorfologica, setOperacaoMorfologica] =
-    useState('erosao');
-
-  const [tamanhoElemento, setTamanhoElemento] =
-    useState('3');
-
-  const [elementoEstruturante, setElementoEstruturante] =
-    useState<number[]>(Array(9).fill(1));
 
 
   // ----------------------------------------------------
@@ -505,6 +436,35 @@ function App() {
   const noSelecionado = nos.find(
     (no) => no.id === noSelecionadoId
   );
+
+  // Recupera os parâmetros exclusivos do bloco selecionado.
+  const parametrosAtuais =
+    noSelecionado?.data.parametros ?? criarParametrosIniciais();
+
+
+  // Atualiza somente os parâmetros do bloco selecionado.
+  function atualizarParametrosNo(
+    alteracoes: Partial<ParametrosBloco>
+  ) {
+    if (!noSelecionadoId) return;
+
+    setNos((atuais) =>
+      atuais.map((no) =>
+        no.id === noSelecionadoId
+          ? {
+              ...no,
+              data: {
+                ...no.data,
+                parametros: {
+                  ...(no.data.parametros ?? criarParametrosIniciais()),
+                  ...alteracoes,
+                },
+              },
+            }
+          : no
+      )
+    );
+  }
 
   // Imagem de saída do bloco selecionado.
   const imagemSaidaAtual =
@@ -630,6 +590,7 @@ function App() {
         bloco,
         imagemBase64: null,
         imagemSaidaBase64: null,
+        parametros: criarParametrosIniciais(),
       },
     };
 
@@ -789,8 +750,8 @@ function App() {
         resposta =
           await window.pywebview.api.processar_brilho_contraste(
             imagemEntrada,
-            brilho,
-            contraste
+            parametrosAtuais.brilho,
+            parametrosAtuais.contraste
           );
       }
 
@@ -1027,9 +988,9 @@ function App() {
               <label>Operação morfológica</label>
 
               <select
-                value={operacaoMorfologica}
+                value={parametrosAtuais.operacaoMorfologica}
                 onChange={(e) =>
-                  setOperacaoMorfologica(e.target.value)
+                  atualizarParametrosNo({ operacaoMorfologica: e.target.value })
                 }
               >
                 <option value="erosao">Erosão</option>
@@ -1043,9 +1004,9 @@ function App() {
               <label>Elemento estruturante</label>
 
               <select
-                value={tamanhoElemento}
+                value={parametrosAtuais.tamanhoElemento}
                 onChange={(e) =>
-                  setTamanhoElemento(e.target.value)
+                  atualizarParametrosNo({ tamanhoElemento: e.target.value })
                 }
               >
                 <option value="3">3 × 3</option>
@@ -1061,27 +1022,29 @@ function App() {
                 className="grade-mascara"
                 style={{
                   gridTemplateColumns:
-                    `repeat(${Number(tamanhoElemento)}, 1fr)`,
+                    `repeat(${Number(parametrosAtuais.tamanhoElemento)}, 1fr)`,
                 }}
               >
                 {Array.from(
-                  { length: Number(tamanhoElemento) ** 2 },
+                  { length: Number(parametrosAtuais.tamanhoElemento) ** 2 },
                   (_, i) => (
                     <button
                       key={i}
                       type="button"
                       className="celula-mascara"
                       onClick={() => {
-                        setElementoEstruturante((atual) => {
-                          const novo = [...atual];
+                        const novo = [
+                          ...parametrosAtuais.elementoEstruturante,
+                        ];
 
-                          novo[i] = novo[i] === 1 ? 0 : 1;
+                        novo[i] = novo[i] === 1 ? 0 : 1;
 
-                          return novo;
+                        atualizarParametrosNo({
+                          elementoEstruturante: novo,
                         });
                       }}
                     >
-                      {elementoEstruturante[i] ?? 1}
+                      {parametrosAtuais.elementoEstruturante[i] ?? 1}
                     </button>
                   )
                 )}
@@ -1114,16 +1077,16 @@ function App() {
               <Info size={16} />
 
               <span>
-                {operacaoMorfologica === 'erosao' &&
+                {parametrosAtuais.operacaoMorfologica === 'erosao' &&
                   'A erosão reduz as regiões brancas da imagem.'}
 
-                {operacaoMorfologica === 'dilatacao' &&
+                {parametrosAtuais.operacaoMorfologica === 'dilatacao' &&
                   'A dilatação expande as regiões brancas da imagem.'}
 
-                {operacaoMorfologica === 'abertura' &&
+                {parametrosAtuais.operacaoMorfologica === 'abertura' &&
                   'A abertura realiza erosão seguida de dilatação.'}
 
-                {operacaoMorfologica === 'fechamento' &&
+                {parametrosAtuais.operacaoMorfologica === 'fechamento' &&
                   'O fechamento realiza dilatação seguida de erosão.'}
               </span>
             </div>
@@ -1201,7 +1164,7 @@ function App() {
               <div className="linha-parametro">
                 <label>Valor do limiar</label>
                 <span className="valor-parametro">
-                  {limiar}
+                  {parametrosAtuais.limiar}
                 </span>
               </div>
 
@@ -1209,9 +1172,9 @@ function App() {
                 type="range"
                 min="0"
                 max="255"
-                value={limiar}
+                value={parametrosAtuais.limiar}
                 onChange={(e) =>
-                  setLimiar(Number(e.target.value))
+                  atualizarParametrosNo({ limiar: Number(e.target.value) })
                 }
               />
 
@@ -1391,7 +1354,7 @@ function App() {
                 <label>Intensidade do brilho</label>
 
                 <span className="valor-parametro">
-                  {brilho}
+                  {parametrosAtuais.brilho}
                 </span>
               </div>
 
@@ -1399,9 +1362,9 @@ function App() {
                 type="range"
                 min="-255"
                 max="255"
-                value={brilho}
+                value={parametrosAtuais.brilho}
                 onChange={(e) =>
-                  setBrilho(Number(e.target.value))
+                  atualizarParametrosNo({ brilho: Number(e.target.value) })
                 }
               />
 
@@ -1420,7 +1383,7 @@ function App() {
                 <label>Contraste</label>
 
                 <span className="valor-parametro">
-                  {contraste}
+                  {parametrosAtuais.contraste}
                 </span>
               </div>
 
@@ -1428,9 +1391,9 @@ function App() {
                 type="range"
                 min="-100"
                 max="100"
-                value={contraste}
+                value={parametrosAtuais.contraste}
                 onChange={(e) =>
-                  setContraste(Number(e.target.value))
+                  atualizarParametrosNo({ contraste: Number(e.target.value) })
                 }
               />
 
@@ -1494,9 +1457,9 @@ function App() {
               <label>Tamanho da máscara</label>
 
               <select
-                value={tamanhoMascara}
+                value={parametrosAtuais.tamanhoMascara}
                 onChange={(e) =>
-                  setTamanhoMascara(e.target.value)
+                  atualizarParametrosNo({ tamanhoMascara: e.target.value })
                 }
               >
                 <option value="3">3 × 3</option>
@@ -1511,7 +1474,7 @@ function App() {
 
               <div className="grade-mascara">
                 {Array.from(
-                  { length: Number(tamanhoMascara) ** 2 },
+                  { length: Number(parametrosAtuais.tamanhoMascara) ** 2 },
                   (_, i) => (
                     <input
                       key={i}
