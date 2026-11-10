@@ -677,7 +677,7 @@ function App() {
   // EXECUÇÃO DO PROCESSAMENTO
   // ====================================================
 
-  async function executarFluxo() {
+  async function executarBloco() {
 
     // Verifica se existe um bloco selecionado.
     if (!noSelecionadoId || !blocoSelecionado) {
@@ -814,6 +814,238 @@ function App() {
     }
   }
 
+    // ====================================================
+  // EXECUÇÃO DO FLUXO COMPLETO
+  // ====================================================
+
+  async function executarFluxo() {
+
+    if (nos.length === 0) {
+      alert('Adicione blocos ao workspace antes de executar o fluxo.');
+      return;
+    }
+
+    if (!window.pywebview) {
+      alert('A execução está disponível apenas na aplicação desktop.');
+      return;
+    }
+
+    /*
+     * Organiza os blocos respeitando suas conexões.
+     *
+     * Um bloco somente será executado depois que
+     * todos os blocos conectados a ele forem processados.
+     */
+
+    const grauEntrada = new Map<string, number>();
+    const proximosBlocos = new Map<string, string[]>();
+
+    nos.forEach((no) => {
+      grauEntrada.set(no.id, 0);
+      proximosBlocos.set(no.id, []);
+    });
+
+    arestas.forEach((aresta) => {
+      grauEntrada.set(
+        aresta.target,
+        (grauEntrada.get(aresta.target) ?? 0) + 1
+      );
+
+      proximosBlocos.get(aresta.source)?.push(aresta.target);
+    });
+
+    // Os blocos sem entradas são os primeiros da fila.
+    const fila = nos
+      .filter((no) => grauEntrada.get(no.id) === 0)
+      .map((no) => no.id);
+
+    const ordemExecucao: string[] = [];
+
+    // Ordenação topológica dos blocos.
+    while (fila.length > 0) {
+      const idAtual = fila.shift()!;
+
+      ordemExecucao.push(idAtual);
+
+      const destinos = proximosBlocos.get(idAtual) ?? [];
+
+      destinos.forEach((idDestino) => {
+        const novoGrau =
+          (grauEntrada.get(idDestino) ?? 0) - 1;
+
+        grauEntrada.set(idDestino, novoGrau);
+
+        if (novoGrau === 0) {
+          fila.push(idDestino);
+        }
+      });
+    }
+
+    // Se nem todos os blocos foram ordenados, existe um ciclo.
+    if (ordemExecucao.length !== nos.length) {
+      alert(
+        'Não foi possível executar o fluxo. ' +
+        'Verifique se existem conexões formando um ciclo.'
+      );
+      return;
+    }
+
+    /*
+     * Guarda temporariamente os resultados.
+     *
+     * Assim, um bloco consegue utilizar a saída do anterior
+     * sem depender da atualização assíncrona do React.
+     */
+    const resultados = new Map<
+      string,
+      { entrada: string; saida: string }
+    >();
+
+    // Disponibiliza as imagens originais dos blocos de entrada.
+    for (const no of nos) {
+      if (no.data.bloco.id === 'entrada') {
+        if (!no.data.imagemBase64) {
+          alert(
+            `Selecione uma imagem no bloco "${no.data.bloco.titulo}".`
+          );
+          return;
+        }
+
+        resultados.set(no.id, {
+          entrada: no.data.imagemBase64,
+          saida: no.data.imagemBase64,
+        });
+      }
+    }
+
+    try {
+
+      // Executa os blocos na ordem determinada pelas conexões.
+      for (const idNo of ordemExecucao) {
+
+        const noAtual = nos.find((no) => no.id === idNo);
+
+        if (!noAtual) continue;
+
+        const tipo = noAtual.data.bloco.id;
+
+        // Blocos de entrada apenas disponibilizam a imagem.
+        if (tipo === 'entrada') {
+          continue;
+        }
+
+        // Por enquanto, os blocos de processamento possuem uma entrada.
+        const conexoesEntrada = arestas.filter(
+          (aresta) => aresta.target === idNo
+        );
+
+        if (conexoesEntrada.length !== 1) {
+          alert(
+            `O bloco "${noAtual.data.bloco.titulo}" precisa ter exatamente uma conexão de entrada.`
+          );
+          return;
+        }
+
+        const idAnterior = conexoesEntrada[0].source;
+        const resultadoAnterior = resultados.get(idAnterior);
+
+        if (!resultadoAnterior) {
+          alert(
+            `Não foi possível obter a imagem anterior ao bloco "${noAtual.data.bloco.titulo}".`
+          );
+          return;
+        }
+
+        const imagemEntrada = resultadoAnterior.saida;
+
+        let resposta: RespostaImagem;
+
+        // ----------------------------------------------
+        // TONS DE CINZA
+        // ----------------------------------------------
+
+        if (tipo === 'cinza') {
+
+          resposta =
+            await window.pywebview.api.processar_tons_de_cinza(
+              imagemEntrada
+            );
+
+        }
+
+        // ----------------------------------------------
+        // BRILHO E CONTRASTE
+        // ----------------------------------------------
+
+        else if (tipo === 'brilho') {
+
+          const parametros =
+            noAtual.data.parametros ?? criarParametrosIniciais();
+
+          resposta =
+            await window.pywebview.api.processar_brilho_contraste(
+              imagemEntrada,
+              parametros.brilho,
+              parametros.contraste
+            );
+
+        }
+
+        // ----------------------------------------------
+        // BLOCOS AINDA NÃO IMPLEMENTADOS
+        // ----------------------------------------------
+
+        else {
+          alert(
+            `O bloco "${noAtual.data.bloco.titulo}" ainda não possui processamento integrado.`
+          );
+          return;
+        }
+
+        if (!resposta.sucesso || !resposta.imagem) {
+          alert(
+            resposta.mensagem ||
+            `Não foi possível executar o bloco "${noAtual.data.bloco.titulo}".`
+          );
+          return;
+        }
+
+        // Guarda a imagem para o próximo bloco.
+        resultados.set(idNo, {
+          entrada: imagemEntrada,
+          saida: resposta.imagem,
+        });
+      }
+
+      // Atualiza as imagens dos blocos no workspace.
+      setNos((atuais) =>
+        atuais.map((no) => {
+          const resultado = resultados.get(no.id);
+
+          if (!resultado || no.data.bloco.id === 'entrada') {
+            return no;
+          }
+
+          return {
+            ...no,
+            data: {
+              ...no.data,
+              imagemBase64: resultado.entrada,
+              imagemSaidaBase64: resultado.saida,
+            },
+          };
+        })
+      );
+
+      console.log('Fluxo executado com sucesso!');
+
+      alert('Fluxo executado com sucesso!');
+
+    } catch (erro) {
+      console.error('Erro ao executar o fluxo:', erro);
+      alert('Ocorreu um erro durante a execução do fluxo.');
+    }
+  }
 
   // ====================================================
   // PAINEL DE PROPRIEDADES
@@ -1975,6 +2207,16 @@ function App() {
               </div>
 
               {renderizarPropriedades()}
+
+              {noSelecionado && noSelecionado.data.bloco.id !== 'entrada' && (
+                <button
+                  className="botao-executar-bloco"
+                  onClick={executarBloco}
+                >
+                  <Play size={15} fill="currentColor" />
+                  Executar bloco
+                </button>
+              )}
 
             </>
           ) : (

@@ -957,3 +957,28 @@
   color: #91889e;
   font-size: 10px;
 }
+
+.botao-executar-bloco {
+  width: calc(100% - 32px);
+  margin: 16px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #287a50;
+  border-radius: 9px;
+  background: #174b35;
+  color: #a8f0c5;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.botao-executar-bloco:hover {
+  background: #206443;
+  border-color: #3da66e;
+  color: #d1ffe2;
+  transform: translateY(-1px);
+}
