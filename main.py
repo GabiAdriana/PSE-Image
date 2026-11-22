@@ -9,6 +9,8 @@ from processamento.carregar_imagem import (
 )
 from processamento.tons_de_cinza import converter_para_cinza
 from processamento.brilho_contraste import aplicar_brilho_contraste
+from processamento.segmentacao import aplicar_limiarizacao
+from processamento.convolucao import aplicar_convolucao
 
 CAMINHO_FRONTEND = Path(__file__).parent / "frontend" / "dist" / "index.html"
 
@@ -136,6 +138,66 @@ class API:
                 "sucesso": False,
                 "mensagem": str(erro)
             }
+
+    def processar_segmentacao(self, imagem_entrada_base64, limiar):
+        """
+        Aplica a limiarização global em uma imagem em tons de cinza.
+        """
+
+        try:
+            if not imagem_entrada_base64:
+                raise ValueError("Nenhuma imagem de entrada foi recebida.")
+
+            # Converte a imagem recebida em Base64 para uma matriz de pixels.
+            imagem_entrada = base64_para_imagem(imagem_entrada_base64)
+
+            # Executa o algoritmo de limiarização.
+            imagem_segmentada = aplicar_limiarizacao(
+                imagem_entrada,
+                limiar
+            )
+
+            # Converte o resultado para Base64 para enviar ao React.
+            imagem_base64 = imagem_para_base64(imagem_segmentada)
+
+            return {
+                "sucesso": True,
+                "imagem": imagem_base64,
+                "altura": len(imagem_segmentada),
+                "largura": len(imagem_segmentada[0])
+            }
+
+        except Exception as erro:
+            return {
+                "sucesso": False,
+                "mensagem": str(erro)
+            }
+
+    def processar_convolucao(self, imagem_entrada_base64, tipo, tamanho_mascara):
+        try:
+            if not imagem_entrada_base64:
+                raise ValueError("Nenhuma imagem de entrada foi recebida.")
+
+            imagem_entrada = base64_para_imagem(imagem_entrada_base64)
+
+            imagem_processada = aplicar_convolucao(
+                imagem_entrada,
+                tipo,
+                tamanho_mascara
+            )
+
+            imagem_base64 = imagem_para_base64(imagem_processada)
+
+            return {
+                "sucesso": True,
+                "imagem": imagem_base64,
+                "altura": len(imagem_processada),
+                "largura": len(imagem_processada[0])
+            }
+
+        except Exception as erro:
+            return {"sucesso": False, "mensagem": str(erro)}
+
 
 def iniciar_aplicacao():
     if not CAMINHO_FRONTEND.exists():

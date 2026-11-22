@@ -384,10 +384,67 @@ declare global {
           brilho: number,
           contraste: number
         ) => Promise<RespostaImagem>;
+
+        // Recebe a imagem de entrada e aplica a limiarização.
+        processar_segmentacao: (
+          imagemEntrada: string,
+          limiar: number
+        ) => Promise<RespostaImagem>;
+
+        // Recebe a imagem e aplica um filtro de convolução.
+        processar_convolucao: (
+          imagemEntrada: string,
+          tipo: string,
+          tamanhoMascara: number
+        ) => Promise<RespostaImagem>;
+
       };
     };
   }
 }
+
+
+// Retorna os pesos utilizados pelo filtro de convolução.
+function obterPesosMascara(
+  tipo: string,
+  tamanho: string
+): number[] | null {
+
+  const dimensao = Number(tamanho);
+
+  // A mediana não utiliza uma matriz de pesos.
+  if (tipo === 'mediana') {
+    return null;
+  }
+
+  // Máscara da média: todos os coeficientes são 1.
+  if (tipo === 'media') {
+    return Array(dimensao * dimensao).fill(1);
+  }
+
+  // Máscara Laplaciana 3x3.
+  if (tipo === 'laplaciano' && dimensao === 3) {
+    return [
+      0, -1, 0,
+      -1, 4, -1,
+      0, -1, 0,
+    ];
+  }
+
+  // Máscara Laplaciana 5x5.
+  if (tipo === 'laplaciano' && dimensao === 5) {
+    return [
+      0, 0, -1, 0, 0,
+      0, -1, -1, -1, 0,
+      -1, -1, 12, -1, -1,
+      0, -1, -1, -1, 0,
+      0, 0, -1, 0, 0,
+    ];
+  }
+
+  return null;
+}
+
 
 
 // ======================================================
@@ -690,7 +747,9 @@ function App() {
     // Por enquanto, somente estes dois blocos estão integrados.
     if (
       blocoSelecionado !== 'cinza' &&
-      blocoSelecionado !== 'brilho'
+      blocoSelecionado !== 'brilho' &&
+      blocoSelecionado !== 'segmentacao' &&
+      blocoSelecionado !== 'convolucao'
     ) {
       alert(
         'Este bloco ainda não possui processamento implementado.'
@@ -740,20 +799,56 @@ function App() {
 
       }
 
+      
       // ------------------------------------------------
       // PROCESSAMENTO DE BRILHO E CONTRASTE
       // ------------------------------------------------
 
-      else {
+      else if (blocoSelecionado === 'brilho') {
 
-        // Envia imagem e parâmetros para o Python.
         resposta =
           await window.pywebview.api.processar_brilho_contraste(
             imagemEntrada,
             parametrosAtuais.brilho,
             parametrosAtuais.contraste
           );
+
       }
+
+      // ------------------------------------------------
+      // PROCESSAMENTO DE CONVOLUÇÃO
+      // ------------------------------------------------
+
+      else if (blocoSelecionado === 'convolucao') {
+
+        resposta =
+          await window.pywebview.api.processar_convolucao(
+            imagemEntrada,
+            parametrosAtuais.tipoMascara,
+            Number(parametrosAtuais.tamanhoMascara)
+          );
+
+      }
+
+      // ------------------------------------------------
+      // PROCESSAMENTO DE SEGMENTAÇÃO
+      // ------------------------------------------------
+
+      else if (blocoSelecionado === 'segmentacao') {
+
+        resposta =
+          await window.pywebview.api.processar_segmentacao(
+            imagemEntrada,
+            parametrosAtuais.limiar
+          );
+
+      }
+
+      else {
+        alert('Este bloco ainda não possui processamento implementado.');
+        return;
+      }
+
 
       // Verifica se o Python conseguiu processar a imagem.
       if (!resposta.sucesso || !resposta.imagem) {
@@ -990,6 +1085,44 @@ function App() {
             );
 
         }
+
+
+        // ----------------------------------------------
+        // CONVOLUÇÃO
+        // ----------------------------------------------
+
+        else if (tipo === 'convolucao') {
+
+          const parametros =
+            noAtual.data.parametros ?? criarParametrosIniciais();
+
+          resposta =
+            await window.pywebview.api.processar_convolucao(
+              imagemEntrada,
+              parametros.tipoMascara,
+              Number(parametros.tamanhoMascara)
+            );
+
+        }
+
+
+        // ----------------------------------------------
+        // SEGMENTAÇÃO
+        // ----------------------------------------------
+
+        else if (tipo === 'segmentacao') {
+
+          const parametros =
+            noAtual.data.parametros ?? criarParametrosIniciais();
+
+          resposta =
+            await window.pywebview.api.processar_segmentacao(
+              imagemEntrada,
+              parametros.limiar
+            );
+
+        }
+
 
         // ----------------------------------------------
         // BLOCOS AINDA NÃO IMPLEMENTADOS
@@ -1670,18 +1803,30 @@ function App() {
       // CONVOLUÇÃO
       // ------------------------------------------------
 
-      case 'convolucao':
+      
+      case 'convolucao': {
+        const pesosMascara = obterPesosMascara(
+          parametrosAtuais.tipoMascara,
+          parametrosAtuais.tamanhoMascara
+        );
+
+        const tamanho = Number(parametrosAtuais.tamanhoMascara);
+
         return (
           <div className="conteudo-propriedades">
 
             <div className="grupo-parametro">
               <label>Máscara de convolução</label>
 
-              <select defaultValue="media">
+              <select
+                value={parametrosAtuais.tipoMascara}
+                onChange={(e) =>
+                  atualizarParametrosNo({ tipoMascara: e.target.value })
+                }
+              >
                 <option value="media">Média</option>
                 <option value="mediana">Mediana</option>
                 <option value="laplaciano">Laplaciano</option>
-                <option value="personalizada">Personalizada</option>
               </select>
             </div>
 
@@ -1696,35 +1841,58 @@ function App() {
               >
                 <option value="3">3 × 3</option>
                 <option value="5">5 × 5</option>
-                <option value="7">7 × 7</option>
-                <option value="9">9 × 9</option>
               </select>
             </div>
 
             <div className="grupo-parametro">
-              <label>Pesos da máscara</label>
+              <label>
+                {pesosMascara
+                  ? 'Pesos da máscara'
+                  : 'Vizinhança da mediana'}
+              </label>
 
-              <div className="grade-mascara">
-                {Array.from(
-                  { length: Number(parametrosAtuais.tamanhoMascara) ** 2 },
-                  (_, i) => (
+              {pesosMascara ? (
+                <div
+                  className="grade-mascara"
+                  style={{
+                    gridTemplateColumns: `repeat(${tamanho}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {pesosMascara.map((peso, i) => (
                     <input
                       key={i}
-                      type="number"
-                      defaultValue="1"
+                      type="text"
+                      value={peso}
+                      readOnly
                       className="celula-mascara"
+                      title={`Peso ${i + 1}: ${peso}`}
                     />
-                  )
-                )}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="informacao-formato">
+                  <Filter size={17} />
+                  Não utiliza pesos. Seleciona o valor central
+                  dos pixels vizinhos após ordená-los.
+                </div>
+              )}
 
               <small>
-                Valores demonstrativos da máscara.
+                {parametrosAtuais.tipoMascara === 'media' &&
+                  'Todos os pixels da vizinhança possuem peso 1.'}
+
+                {parametrosAtuais.tipoMascara === 'mediana' &&
+                  `Considera ${tamanho * tamanho} pixels vizinhos.`}
+
+                {parametrosAtuais.tipoMascara === 'laplaciano' &&
+                  'Coeficientes utilizados para realçar as bordas da imagem.'}
               </small>
             </div>
 
           </div>
         );
+      }
+
 
 
       // ------------------------------------------------
