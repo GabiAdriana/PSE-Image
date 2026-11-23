@@ -402,6 +402,14 @@ declare global {
           imagemB: string
         ) => Promise<RespostaImagem>;
 
+        // Aplica uma operação morfológica na imagem.
+        processar_morfologia: (
+          imagem: string,
+          operacao: string,
+          tamanhoMascara: number,
+          elementoEstruturante: number[]
+        ) => Promise<RespostaImagem>;
+
       };
     };
   }
@@ -757,7 +765,8 @@ function App() {
       blocoSelecionado !== 'cinza' &&
       blocoSelecionado !== 'brilho' &&
       blocoSelecionado !== 'segmentacao' &&
-      blocoSelecionado !== 'convolucao'
+      blocoSelecionado !== 'convolucao' &&
+      blocoSelecionado !== 'morfologia'
     ) {
       alert(
         'Este bloco ainda não possui processamento implementado.'
@@ -849,6 +858,21 @@ function App() {
             imagemEntrada,
             parametrosAtuais.limiar
           );
+
+      }
+
+      // ------------------------------------------------
+      // PROCESSAMENTO MORFOLÓGICO
+      // ------------------------------------------------
+
+      else if (blocoSelecionado === 'morfologia') {
+
+        resposta = await window.pywebview.api.processar_morfologia(
+          imagemEntrada,
+          parametrosAtuais.operacaoMorfologica,
+          Number(parametrosAtuais.tamanhoElemento),
+          parametrosAtuais.elementoEstruturante
+        );
 
       }
 
@@ -1192,6 +1216,25 @@ function App() {
           }
 
           // ----------------------------------------------
+          // MORFOLOGIA
+          // ----------------------------------------------
+
+          else if (tipo === 'morfologia') {
+
+            const parametros =
+              noAtual.data.parametros ?? criarParametrosIniciais();
+
+            resposta =
+              await window.pywebview.api.processar_morfologia(
+                imagemEntrada,
+                parametros.operacaoMorfologica,
+                Number(parametros.tamanhoElemento),
+                parametros.elementoEstruturante
+              );
+
+          }
+
+          // ----------------------------------------------
           // BLOCOS AINDA NÃO IMPLEMENTADOS
           // ----------------------------------------------
 
@@ -1439,9 +1482,14 @@ function App() {
 
               <select
                 value={parametrosAtuais.tamanhoElemento}
-                onChange={(e) =>
-                  atualizarParametrosNo({ tamanhoElemento: e.target.value })
-                }
+                onChange={(e) => {
+                  const novoTamanho = Number(e.target.value);
+
+                  atualizarParametrosNo({
+                    tamanhoElemento: e.target.value,
+                    elementoEstruturante: Array(novoTamanho * novoTamanho).fill(1),
+                  });
+                }}
               >
                 <option value="3">3 × 3</option>
                 <option value="5">5 × 5</option>
@@ -1465,7 +1513,11 @@ function App() {
                     <button
                       key={i}
                       type="button"
-                      className="celula-mascara"
+                      className={`celula-mascara ${
+                        parametrosAtuais.elementoEstruturante[i] === 1
+                          ? 'ativa'
+                          : 'inativa'
+                      }`}
                       onClick={() => {
                         const novo = [
                           ...parametrosAtuais.elementoEstruturante,

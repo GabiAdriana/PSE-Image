@@ -8,6 +8,7 @@ from processamento.brilho_contraste import aplicar_brilho_contraste
 from processamento.segmentacao import aplicar_limiarizacao
 from processamento.convolucao import aplicar_convolucao
 from processamento.diferenca import aplicar_diferenca
+from processamento.morfologia import aplicar_morfologia
 
 CAMINHO_FRONTEND = Path(__file__).parent / "frontend" / "dist" / "index.html"
 
@@ -232,6 +233,64 @@ class API:
                 "sucesso": False,
                 "mensagem": str(erro)
             }
+
+    def processar_morfologia(
+        self,
+        imagem_entrada_base64,
+        operacao,
+        tamanho_mascara,
+        elemento_estruturante
+    ):
+        """
+        Aplica uma operação morfológica em uma imagem em tons de cinza,
+        utilizando o elemento estruturante recebido da interface.
+        """
+
+        try:
+            if not imagem_entrada_base64:
+                raise ValueError("Nenhuma imagem de entrada foi recebida.")
+
+            # Verifica se a máscara recebida possui o tamanho correto.
+            if not isinstance(elemento_estruturante, list):
+                raise ValueError("Elemento estruturante inválido.")
+
+            if len(elemento_estruturante) != tamanho_mascara ** 2:
+                raise ValueError("A quantidade de elementos da máscara é inválida.")
+
+            # Transforma o vetor recebido em uma matriz.
+            mascara = [
+                elemento_estruturante[i:i + tamanho_mascara]
+                for i in range(0, tamanho_mascara ** 2, tamanho_mascara)
+            ]
+
+            # Converte a imagem recebida em Base64 para uma matriz de pixels.
+            imagem_entrada = base64_para_imagem(imagem_entrada_base64)
+
+            # Executa a operação morfológica com a máscara personalizada.
+            imagem_processada = aplicar_morfologia(
+                imagem_entrada,
+                operacao,
+                tamanho_mascara,
+                mascara
+            )
+
+            # Converte o resultado para Base64 para enviar ao React.
+            imagem_base64 = imagem_para_base64(imagem_processada)
+
+            return {
+                "sucesso": True,
+                "imagem": imagem_base64,
+                "altura": len(imagem_processada),
+                "largura": len(imagem_processada[0])
+            }
+
+        except Exception as erro:
+            return {
+                "sucesso": False,
+                "mensagem": str(erro)
+            }
+
+
 
 
 
