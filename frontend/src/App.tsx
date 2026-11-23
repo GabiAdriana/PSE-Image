@@ -188,16 +188,14 @@ const blocos: Bloco[] = [
   },
 ];
 
-// Cada nó do React Flow armazena:
-// - o tipo de bloco;
-// - a imagem recebida do bloco anterior;
-// - a imagem produzida pelo próprio bloco.
 type NoFluxo = Node<{
   bloco: Bloco;
   imagemBase64?: string | null;
   imagemSaidaBase64?: string | null;
+  caminhoImagem?: string | null;
   parametros?: ParametrosBloco;
 }, 'bloco'>;
+
 
 // Cria os parâmetros padrão de um novo bloco.
 function criarParametrosIniciais(): ParametrosBloco {
@@ -398,6 +396,12 @@ declare global {
           tamanhoMascara: number
         ) => Promise<RespostaImagem>;
 
+        // Recebe duas imagens e calcula a diferença absoluta.
+        processar_diferenca: (
+          imagemA: string,
+          imagemB: string
+        ) => Promise<RespostaImagem>;
+
       };
     };
   }
@@ -475,9 +479,7 @@ function App() {
   const [instanciaFluxo, setInstanciaFluxo] =
     useState<ReactFlowInstance<NoFluxo, Edge> | null>(null);
 
-  // Caminho da imagem selecionada no computador.
-  const [caminhoImagem, setCaminhoImagem] =
-    useState<string | null>(null);
+  
 
 
   // ----------------------------------------------------
@@ -647,6 +649,7 @@ function App() {
         bloco,
         imagemBase64: null,
         imagemSaidaBase64: null,
+        caminhoImagem: null,
         parametros: criarParametrosIniciais(),
       },
     };
@@ -663,7 +666,14 @@ function App() {
   // CARREGAMENTO DE IMAGENS
   // ====================================================
 
+  
   async function selecionarImagem() {
+
+    // Verifica se existe um bloco selecionado.
+    if (!noSelecionadoId || blocoSelecionado !== 'entrada') {
+      alert('Selecione um bloco Carregar imagem.');
+      return;
+    }
 
     if (!window.pywebview) {
       alert(
@@ -673,6 +683,10 @@ function App() {
     }
 
     try {
+
+      // Guarda o identificador do bloco que receberá a imagem.
+      const idBlocoEntrada = noSelecionadoId;
+
       // Solicita ao Python que abra a janela de seleção.
       const resposta =
         await window.pywebview.api.selecionar_imagem();
@@ -682,7 +696,7 @@ function App() {
         return;
       }
 
-      if (!resposta.sucesso) {
+      if (!resposta.sucesso || !resposta.imagem) {
         alert(
           resposta.mensagem ||
           'Não foi possível carregar a imagem.'
@@ -690,24 +704,17 @@ function App() {
         return;
       }
 
-      // Armazena o caminho da imagem selecionada.
-      setCaminhoImagem(resposta.caminho || null);
-
-      /*
-       * Guarda a imagem somente nos blocos de entrada.
-       *
-       * Os blocos de processamento receberão suas imagens
-       * por meio das conexões do fluxo.
-       */
+      // Atualiza somente o bloco selecionado.
       setNos((atuais) =>
         atuais.map((no) =>
-          no.data.bloco.id === 'entrada'
+          no.id === idBlocoEntrada
             ? {
                 ...no,
                 data: {
                   ...no.data,
                   imagemBase64: resposta.imagem || null,
                   imagemSaidaBase64: null,
+                  caminhoImagem: resposta.caminho || null,
                 },
               }
             : no
@@ -728,6 +735,7 @@ function App() {
       alert('Não foi possível selecionar a imagem.');
     }
   }
+
 
 
   // ====================================================
@@ -1029,111 +1037,172 @@ function App() {
           continue;
         }
 
-        // Por enquanto, os blocos de processamento possuem uma entrada.
-        const conexoesEntrada = arestas.filter(
-          (aresta) => aresta.target === idNo
-        );
-
-        if (conexoesEntrada.length !== 1) {
-          alert(
-            `O bloco "${noAtual.data.bloco.titulo}" precisa ter exatamente uma conexão de entrada.`
-          );
-          return;
-        }
-
-        const idAnterior = conexoesEntrada[0].source;
-        const resultadoAnterior = resultados.get(idAnterior);
-
-        if (!resultadoAnterior) {
-          alert(
-            `Não foi possível obter a imagem anterior ao bloco "${noAtual.data.bloco.titulo}".`
-          );
-          return;
-        }
-
-        const imagemEntrada = resultadoAnterior.saida;
-
+        
         let resposta: RespostaImagem;
+        let imagemEntrada: string;
 
         // ----------------------------------------------
-        // TONS DE CINZA
+        // DIFERENÇA (DUAS ENTRADAS)
         // ----------------------------------------------
 
-        if (tipo === 'cinza') {
+        if (tipo === 'diferenca') {
+
+          const conexoesEntrada = arestas.filter(
+            (aresta) => aresta.target === idNo
+          );
+
+          // Identifica as conexões pelos identificadores das entradas.
+          const conexaoImagem1 = conexoesEntrada.find(
+            (aresta) => aresta.targetHandle === 'imagem-1'
+          );
+
+          const conexaoImagem2 = conexoesEntrada.find(
+            (aresta) => aresta.targetHandle === 'imagem-2'
+          );
+
+          if (
+            conexoesEntrada.length !== 2 ||
+            !conexaoImagem1 ||
+            !conexaoImagem2
+          ) {
+            alert(
+              `O bloco "${noAtual.data.bloco.titulo}" precisa receber duas imagens: uma em cada entrada.`
+            );
+            return;
+          }
+
+          const resultadoImagem1 = resultados.get(
+            conexaoImagem1.source
+          );
+
+          const resultadoImagem2 = resultados.get(
+            conexaoImagem2.source
+          );
+
+          if (!resultadoImagem1 || !resultadoImagem2) {
+            alert(
+              `Não foi possível obter as duas imagens do bloco "${noAtual.data.bloco.titulo}".`
+            );
+            return;
+          }
+
+          imagemEntrada = resultadoImagem1.saida;
 
           resposta =
-            await window.pywebview.api.processar_tons_de_cinza(
-              imagemEntrada
+            await window.pywebview.api.processar_diferenca(
+              resultadoImagem1.saida,
+              resultadoImagem2.saida
             );
 
         }
 
         // ----------------------------------------------
-        // BRILHO E CONTRASTE
-        // ----------------------------------------------
-
-        else if (tipo === 'brilho') {
-
-          const parametros =
-            noAtual.data.parametros ?? criarParametrosIniciais();
-
-          resposta =
-            await window.pywebview.api.processar_brilho_contraste(
-              imagemEntrada,
-              parametros.brilho,
-              parametros.contraste
-            );
-
-        }
-
-
-        // ----------------------------------------------
-        // CONVOLUÇÃO
-        // ----------------------------------------------
-
-        else if (tipo === 'convolucao') {
-
-          const parametros =
-            noAtual.data.parametros ?? criarParametrosIniciais();
-
-          resposta =
-            await window.pywebview.api.processar_convolucao(
-              imagemEntrada,
-              parametros.tipoMascara,
-              Number(parametros.tamanhoMascara)
-            );
-
-        }
-
-
-        // ----------------------------------------------
-        // SEGMENTAÇÃO
-        // ----------------------------------------------
-
-        else if (tipo === 'segmentacao') {
-
-          const parametros =
-            noAtual.data.parametros ?? criarParametrosIniciais();
-
-          resposta =
-            await window.pywebview.api.processar_segmentacao(
-              imagemEntrada,
-              parametros.limiar
-            );
-
-        }
-
-
-        // ----------------------------------------------
-        // BLOCOS AINDA NÃO IMPLEMENTADOS
+        // DEMAIS BLOCOS (UMA ENTRADA)
         // ----------------------------------------------
 
         else {
-          alert(
-            `O bloco "${noAtual.data.bloco.titulo}" ainda não possui processamento integrado.`
+
+          const conexoesEntrada = arestas.filter(
+            (aresta) => aresta.target === idNo
           );
-          return;
+
+          if (conexoesEntrada.length !== 1) {
+            alert(
+              `O bloco "${noAtual.data.bloco.titulo}" precisa ter exatamente uma conexão de entrada.`
+            );
+            return;
+          }
+
+          const idAnterior = conexoesEntrada[0].source;
+          const resultadoAnterior = resultados.get(idAnterior);
+
+          if (!resultadoAnterior) {
+            alert(
+              `Não foi possível obter a imagem anterior ao bloco "${noAtual.data.bloco.titulo}".`
+            );
+            return;
+          }
+
+          imagemEntrada = resultadoAnterior.saida;
+
+          // ----------------------------------------------
+          // TONS DE CINZA
+          // ----------------------------------------------
+
+          if (tipo === 'cinza') {
+
+            resposta =
+              await window.pywebview.api.processar_tons_de_cinza(
+                imagemEntrada
+              );
+
+          }
+
+          // ----------------------------------------------
+          // BRILHO E CONTRASTE
+          // ----------------------------------------------
+
+          else if (tipo === 'brilho') {
+
+            const parametros =
+              noAtual.data.parametros ?? criarParametrosIniciais();
+
+            resposta =
+              await window.pywebview.api.processar_brilho_contraste(
+                imagemEntrada,
+                parametros.brilho,
+                parametros.contraste
+              );
+
+          }
+
+          // ----------------------------------------------
+          // CONVOLUÇÃO
+          // ----------------------------------------------
+
+          else if (tipo === 'convolucao') {
+
+            const parametros =
+              noAtual.data.parametros ?? criarParametrosIniciais();
+
+            resposta =
+              await window.pywebview.api.processar_convolucao(
+                imagemEntrada,
+                parametros.tipoMascara,
+                Number(parametros.tamanhoMascara)
+              );
+
+          }
+
+          // ----------------------------------------------
+          // SEGMENTAÇÃO
+          // ----------------------------------------------
+
+          else if (tipo === 'segmentacao') {
+
+            const parametros =
+              noAtual.data.parametros ?? criarParametrosIniciais();
+
+            resposta =
+              await window.pywebview.api.processar_segmentacao(
+                imagemEntrada,
+                parametros.limiar
+              );
+
+          }
+
+          // ----------------------------------------------
+          // BLOCOS AINDA NÃO IMPLEMENTADOS
+          // ----------------------------------------------
+
+          else {
+            alert(
+              `O bloco "${noAtual.data.bloco.titulo}" ainda não possui processamento integrado.`
+            );
+            return;
+          }
         }
+
 
         if (!resposta.sucesso || !resposta.imagem) {
           alert(
@@ -1610,8 +1679,8 @@ function App() {
               </button>
 
               <small>
-                {caminhoImagem
-                  ? caminhoImagem.split(/[\\/]/).pop()
+                {noSelecionado?.data.caminhoImagem
+                  ? noSelecionado.data.caminhoImagem.split(/[\\/]/).pop()
                   : 'Nenhuma imagem selecionada'}
               </small>
             </div>

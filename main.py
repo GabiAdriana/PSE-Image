@@ -2,15 +2,12 @@
 import webview
 from pathlib import Path
 
-from processamento.carregar_imagem import (
-    carregar_imagem,
-    imagem_para_base64,
-    base64_para_imagem
-)
+from processamento.carregar_imagem import (carregar_imagem, imagem_para_base64, base64_para_imagem)
 from processamento.tons_de_cinza import converter_para_cinza
 from processamento.brilho_contraste import aplicar_brilho_contraste
 from processamento.segmentacao import aplicar_limiarizacao
 from processamento.convolucao import aplicar_convolucao
+from processamento.diferenca import aplicar_diferenca
 
 CAMINHO_FRONTEND = Path(__file__).parent / "frontend" / "dist" / "index.html"
 
@@ -197,6 +194,45 @@ class API:
 
         except Exception as erro:
             return {"sucesso": False, "mensagem": str(erro)}
+
+    
+    def processar_diferenca(self, imagem_a_base64, imagem_b_base64):
+        """
+        Calcula a diferença absoluta entre duas imagens em tons de cinza.
+        """
+
+        try:
+            if not imagem_a_base64 or not imagem_b_base64:
+                raise ValueError(
+                    "As duas imagens de entrada devem ser informadas."
+                )
+
+            # Converte as duas imagens de Base64 para matrizes de pixels.
+            imagem_a = base64_para_imagem(imagem_a_base64)
+            imagem_b = base64_para_imagem(imagem_b_base64)
+
+            # Executa o algoritmo de diferença.
+            imagem_resultado = aplicar_diferenca(
+                imagem_a,
+                imagem_b
+            )
+
+            # Converte o resultado para Base64 para enviar ao React.
+            imagem_base64 = imagem_para_base64(imagem_resultado)
+
+            return {
+                "sucesso": True,
+                "imagem": imagem_base64,
+                "altura": len(imagem_resultado),
+                "largura": len(imagem_resultado[0])
+            }
+
+        except Exception as erro:
+            return {
+                "sucesso": False,
+                "mensagem": str(erro)
+            }
+
 
 
 def iniciar_aplicacao():

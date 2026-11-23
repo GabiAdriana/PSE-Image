@@ -1,0 +1,75 @@
+
+def aplicar_diferenca(imagem_a: list, imagem_b: list) -> list:
+    """
+    Calcula a diferença absoluta entre duas imagens em tons de cinza.
+
+        resultado = |pixel_a - pixel_b|
+    """
+
+    # Verifica se as imagens estão vazias.
+    if not imagem_a or not imagem_b:
+        raise ValueError("As imagens de entrada não podem estar vazias.")
+
+    # Obtém as dimensões das imagens.
+    altura_a = len(imagem_a)
+    largura_a = len(imagem_a[0])
+
+    altura_b = len(imagem_b)
+    largura_b = len(imagem_b[0])
+
+    # Verifica se as imagens possuem as mesmas dimensões.
+    if altura_a != altura_b or largura_a != largura_b:
+        raise ValueError(
+            "As imagens devem possuir as mesmas dimensões."
+        )
+
+    # Verifica se todas as linhas possuem a mesma largura
+    # e se os pixels estão dentro do intervalo permitido.
+    for imagem in (imagem_a, imagem_b):
+        for linha in imagem:
+            if len(linha) != largura_a:
+                raise ValueError(
+                    "A imagem possui linhas com tamanhos diferentes."
+                )
+
+            for pixel in linha:
+                if (
+                    not isinstance(pixel, (int, float))
+                    or isinstance(pixel, bool)
+                ):
+                    raise ValueError(
+                        "As imagens devem estar em tons de cinza."
+                    )
+
+                if pixel < 0 or pixel > 255:
+                    raise ValueError(
+                        "Os pixels devem estar entre 0 e 255."
+                    )
+
+    # Cria a imagem que armazenará os resultados.
+    imagem_resultado = []
+
+    # Percorre todas as posições das imagens.
+    for y in range(altura_a):
+        nova_linha = []
+
+        for x in range(largura_a):
+
+            # Obtém os pixels da mesma posição.
+            pixel_a = imagem_a[y][x]
+            pixel_b = imagem_b[y][x]
+
+            # Calcula a diferença absoluta.
+            resultado = abs(pixel_a - pixel_b)
+
+            # Arredonda o resultado para um valor inteiro.
+            resultado = round(resultado)
+
+            # Garante que o resultado esteja entre 0 e 255.
+            resultado = max(0, min(255, resultado))
+
+            nova_linha.append(resultado)
+
+        imagem_resultado.append(nova_linha)
+
+    return imagem_resultado
