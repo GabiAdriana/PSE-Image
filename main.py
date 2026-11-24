@@ -10,6 +10,7 @@ from processamento.convolucao import aplicar_convolucao
 from processamento.diferenca import aplicar_diferenca
 from processamento.morfologia import aplicar_morfologia
 from processamento.complemento import aplicar_complemento
+from processamento.salvar_imagem import salvar_imagem
 
 CAMINHO_FRONTEND = Path(__file__).parent / "frontend" / "dist" / "index.html"
 
@@ -322,8 +323,60 @@ class API:
                 "mensagem": str(erro)
             }
 
+    
+    def salvar_imagem_api(self, imagem_entrada_base64, nome_arquivo):
+        """
+        Abre a janela para escolher onde salvar a imagem processada.
+        """
 
+        try:
+            if not imagem_entrada_base64:
+                raise ValueError("Nenhuma imagem de entrada foi recebida.")
 
+            # Converte a imagem Base64 em uma matriz de pixels.
+            imagem_entrada = base64_para_imagem(imagem_entrada_base64)
+
+            # Abre a janela do Windows para escolher o local do arquivo.
+            caminho_arquivo = webview.windows[0].create_file_dialog(
+                webview.SAVE_DIALOG,
+                save_filename=f"{Path(nome_arquivo).stem}.png",
+                file_types=("Imagens PNG (*.png)",)
+            )
+
+            # Verifica se o usuário cancelou o salvamento.
+            if not caminho_arquivo:
+                return {
+                    "sucesso": False,
+                    "cancelado": True,
+                    "mensagem": "Salvamento cancelado."
+                }
+
+            # Obtém o caminho escolhido.
+            # O pywebview pode retornar uma tupla com os caminhos selecionados.
+            if isinstance(caminho_arquivo, (list, tuple)):
+                caminho = caminho_arquivo[0]
+            else:
+                caminho = caminho_arquivo
+
+            # Garante a extensão PNG.
+            if not caminho.lower().endswith(".png"):
+                caminho += ".png"
+
+            # Salva a imagem processada.
+            salvar_imagem(imagem_entrada, caminho)
+
+            return {
+                "sucesso": True,
+                "caminho": caminho,
+                "nome": Path(caminho).name
+            }
+
+        except Exception as erro:
+            return {
+                "sucesso": False,
+                "cancelado": False,
+                "mensagem": str(erro)
+            }
 
 
 

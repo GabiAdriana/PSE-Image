@@ -97,6 +97,8 @@ interface ParametrosBloco {
   operacaoMorfologica: string;
   tamanhoElemento: string;
   elementoEstruturante: number[];
+
+  nomeArquivo: string;
 }
 
 // Lista de blocos disponíveis na biblioteca.
@@ -211,6 +213,8 @@ function criarParametrosIniciais(): ParametrosBloco {
     operacaoMorfologica: 'erosao',
     tamanhoElemento: '3',
     elementoEstruturante: Array(9).fill(1),
+
+    nomeArquivo: 'imagem_processada',
   };
 }
 
@@ -414,6 +418,17 @@ declare global {
         processar_complemento: (
           imagem: string
         ) => Promise<RespostaImagem>;
+
+        salvar_imagem_api: (
+          imagem: string,
+          nomeArquivo: string
+        ) => Promise<{
+          sucesso: boolean;
+          caminho?: string;
+          nome?: string;
+          cancelado?: boolean;
+          mensagem?: string;
+        }>;
       };
     };
   }
@@ -491,8 +506,16 @@ function App() {
   const [instanciaFluxo, setInstanciaFluxo] =
     useState<ReactFlowInstance<NoFluxo, Edge> | null>(null);
 
-  
+  // Guarda a imagem que será exibida na visualização ampliada.
+  const [imagemExibicao, setImagemExibicao] = useState<{
+    imagem: string;
+    titulo: string;
+  } | null>(null);
 
+  // Guarda uma imagem para cada bloco Exibir do fluxo.
+  const [imagensExibicao, setImagensExibicao] = useState<
+    Record<string, string>
+  >({});
 
   // ----------------------------------------------------
   // BLOCO E IMAGEM SELECIONADOS
@@ -764,7 +787,70 @@ function App() {
       return;
     }
 
-    // Por enquanto, somente estes dois blocos estão integrados.
+    // ------------------------------------------------
+    // EXIBIÇÃO DA IMAGEM
+    // ------------------------------------------------
+
+    if (blocoSelecionado === 'exibicao') {
+
+      const imagemEntrada = obterImagemDeEntrada(noSelecionadoId);
+
+      if (!imagemEntrada) {
+        alert(
+          'Não foi possível obter a imagem de entrada. ' +
+          'Verifique se o bloco anterior está conectado e se já foi executado.'
+        );
+        return;
+      }
+
+      setImagemExibicao({
+        imagem: imagemEntrada,
+        titulo: 'Visualização da imagem',
+      });
+
+      return;
+    }
+
+    if (blocoSelecionado === 'salvar') {
+      if (!window.pywebview) {
+        alert('O salvamento está disponível apenas na aplicação desktop.');
+        return;
+      }
+
+      const imagemEntrada = obterImagemDeEntrada(noSelecionadoId);
+
+      if (!imagemEntrada) {
+        alert('Conecte uma imagem à entrada deste bloco antes de salvar.');
+        return;
+      }
+
+      try {
+        const nome = parametrosAtuais.nomeArquivo.trim() || 'imagem_processada';
+
+        const resposta = await window.pywebview.api.salvar_imagem_api(
+          imagemEntrada,
+          nome
+        );
+
+        if (resposta.cancelado) {
+          return;
+        }
+
+        if (!resposta.sucesso) {
+          alert(resposta.mensagem || 'Não foi possível salvar a imagem.');
+          return;
+        }
+
+        alert(`Imagem salva com sucesso!\n${resposta.caminho}`);
+        return;
+
+      } catch (erro) {
+        console.error('Erro ao salvar imagem:', erro);
+        alert('Ocorreu um erro ao tentar salvar a imagem.');
+        return;
+      }
+    }
+
     if (
       blocoSelecionado !== 'cinza' &&
       blocoSelecionado !== 'brilho' &&
@@ -975,6 +1061,9 @@ function App() {
       return;
     }
 
+    // Limpa as imagens de visualizações da execução anterior.
+    setImagensExibicao({});
+
     /*
      * Organiza os blocos respeitando suas conexões.
      *
@@ -1166,6 +1255,57 @@ function App() {
           }
 
           imagemEntrada = resultadoAnterior.saida;
+
+          // ----------------------------------------------
+          // EXIBIR IMAGEM
+          // ----------------------------------------------
+
+          if (tipo === 'exibicao') {
+
+            // Guarda a imagem associada ao ID deste bloco.
+            setImagensExibicao((imagensAtuais) => ({
+              ...imagensAtuais,
+              [idNo]: imagemEntrada,
+            }));
+
+            resultados.set(idNo, {
+              entrada: imagemEntrada,
+              saida: imagemEntrada,
+            });
+
+            continue;
+          }
+
+          // ----------------------------------------------
+          // SALVAR IMAGEM
+          // ----------------------------------------------
+          if (tipo === 'salvar') {
+            const parametros = noAtual.data.parametros ?? criarParametrosIniciais();
+
+            const nome = parametros.nomeArquivo.trim() || 'imagem_processada';
+
+            const respostaSalvar = await window.pywebview.api.salvar_imagem_api(
+              imagemEntrada,
+              nome
+            );
+
+            if (!respostaSalvar.sucesso && !respostaSalvar.cancelado) {
+              alert(
+                respostaSalvar.mensagem ||
+                `Não foi possível salvar a imagem do bloco "${noAtual.data.bloco.titulo}".`
+              );
+              return;
+            }
+
+            // O bloco de salvamento não modifica a imagem.
+            // Assim, o fluxo pode continuar normalmente.
+            resultados.set(idNo, {
+              entrada: imagemEntrada,
+              saida: imagemEntrada,
+            });
+
+            continue;
+          }
 
           // ----------------------------------------------
           // TONS DE CINZA
@@ -1800,7 +1940,12 @@ function App() {
                 className="campo-nome-arquivo"
                 type="text"
                 placeholder="imagem_processada"
-                defaultValue="imagem_processada"
+                value={parametrosAtuais.nomeArquivo}
+                onChange={(evento) =>
+                  atualizarParametrosNo({
+                    nomeArquivo: evento.target.value,
+                  })
+                }
               />
             </div>
 
@@ -1812,6 +1957,14 @@ function App() {
                 PNG
               </div>
             </div>
+
+            <button
+              className="botao-salvar-imagem"
+              onClick={executarBloco}
+            >
+              <Save size={18} />
+              Salvar imagem
+            </button>
 
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
@@ -2047,7 +2200,13 @@ function App() {
       // EXIBIÇÃO
       // ------------------------------------------------
 
-      case 'exibicao':
+
+      case 'exibicao': {
+        // Recupera a imagem associada ao bloco selecionado.
+        const imagemDoBloco = noSelecionadoId
+          ? imagensExibicao[noSelecionadoId]
+          : undefined;
+
         return (
           <div className="conteudo-propriedades">
 
@@ -2061,16 +2220,36 @@ function App() {
             </div>
 
             <div className="grupo-parametro">
-              <label>Imagem de saída</label>
+              <label>Imagem processada</label>
 
-              <div className="previsao-vazia">
-                <Image size={26} />
-                <span>Aguardando imagem</span>
-              </div>
+              <button
+                className="botao-visualizar-imagem"
+                disabled={!imagemDoBloco}
+                onClick={() => {
+                  if (!imagemDoBloco) {
+                    return;
+                  }
+
+                  setImagemExibicao({
+                    imagem: imagemDoBloco,
+                    titulo: 'Imagem processada',
+                  });
+                }}
+              >
+                <Eye size={18} />
+                Visualizar imagem
+              </button>
+
+              {!imagemDoBloco && (
+                <span className="descricao-parametro">
+                  Execute o fluxo para disponibilizar a imagem.
+                </span>
+              )}
             </div>
 
           </div>
         );
+      }
 
 
       default:
@@ -2524,7 +2703,10 @@ function App() {
 
               {renderizarPropriedades()}
 
-              {noSelecionado && noSelecionado.data.bloco.id !== 'entrada' && (
+              {noSelecionado &&
+              noSelecionado.data.bloco.id !== 'entrada' &&
+              noSelecionado.data.bloco.id !== 'exibicao' && 
+              noSelecionado.data.bloco.id !== 'salvar' && (
                 <button
                   className="botao-executar-bloco"
                   onClick={executarBloco}
@@ -2594,6 +2776,45 @@ function App() {
 
       </main>
 
+      {/* =================================================
+          JANELA DE VISUALIZAÇÃO DA IMAGEM
+      ================================================= */}
+
+      {imagemExibicao && (
+        <div className="modal-exibicao">
+
+          <div className="modal-exibicao-conteudo">
+
+            <div className="modal-exibicao-cabecalho">
+              <div>
+                <Eye size={20} />
+                <span>{imagemExibicao.titulo}</span>
+              </div>
+
+              <button
+                className="modal-exibicao-fechar"
+                onClick={() => setImagemExibicao(null)}
+                title="Fechar visualização"
+              >
+                <X size={21} />
+              </button>
+            </div>
+
+            <div className="modal-exibicao-imagem">
+              <img
+                src={imagemExibicao.imagem}
+                alt="Imagem processada ampliada"
+              />
+            </div>
+
+            <div className="modal-exibicao-rodape">
+              Visualização da imagem processada
+            </div>
+
+          </div>
+
+        </div>
+      )}
 
       {/* =================================================
           RODAPÉ
