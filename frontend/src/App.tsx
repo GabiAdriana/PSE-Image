@@ -410,6 +410,10 @@ declare global {
           elementoEstruturante: number[]
         ) => Promise<RespostaImagem>;
 
+        // Aplica o complemento na imagem.
+        processar_complemento: (
+          imagem: string
+        ) => Promise<RespostaImagem>;
       };
     };
   }
@@ -766,7 +770,8 @@ function App() {
       blocoSelecionado !== 'brilho' &&
       blocoSelecionado !== 'segmentacao' &&
       blocoSelecionado !== 'convolucao' &&
-      blocoSelecionado !== 'morfologia'
+      blocoSelecionado !== 'morfologia' &&
+      blocoSelecionado !== 'complemento'
     ) {
       alert(
         'Este bloco ainda não possui processamento implementado.'
@@ -873,6 +878,19 @@ function App() {
           Number(parametrosAtuais.tamanhoElemento),
           parametrosAtuais.elementoEstruturante
         );
+
+      }
+
+      // ------------------------------------------------
+      // PROCESSAMENTO DE COMPLEMENTO
+      // ------------------------------------------------
+
+      else if (blocoSelecionado === 'complemento') {
+
+        resposta =
+          await window.pywebview.api.processar_complemento(
+            imagemEntrada
+          );
 
       }
 
@@ -1232,6 +1250,15 @@ function App() {
                 parametros.elementoEstruturante
               );
 
+          }
+
+          // ----------------------------------------------
+          // COMPLEMENTO
+          // ----------------------------------------------
+          else if (tipo === 'complemento') {
+            resposta = await window.pywebview.api.processar_complemento(
+              imagemEntrada
+            );
           }
 
           // ----------------------------------------------

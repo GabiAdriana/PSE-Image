@@ -9,6 +9,7 @@ from processamento.segmentacao import aplicar_limiarizacao
 from processamento.convolucao import aplicar_convolucao
 from processamento.diferenca import aplicar_diferenca
 from processamento.morfologia import aplicar_morfologia
+from processamento.complemento import aplicar_complemento
 
 CAMINHO_FRONTEND = Path(__file__).parent / "frontend" / "dist" / "index.html"
 
@@ -289,6 +290,38 @@ class API:
                 "sucesso": False,
                 "mensagem": str(erro)
             }
+    
+    def processar_complemento(self, imagem_entrada_base64):
+        """
+        Aplica o complemento em uma imagem em tons de cinza.
+        """
+
+        try:
+            if not imagem_entrada_base64:
+                raise ValueError("Nenhuma imagem de entrada foi recebida.")
+
+            # Converte a imagem Base64 em uma matriz de pixels.
+            imagem_entrada = base64_para_imagem(imagem_entrada_base64)
+
+            # Executa o algoritmo de complemento.
+            imagem_processada = aplicar_complemento(imagem_entrada)
+
+            # Converte o resultado para Base64.
+            imagem_base64 = imagem_para_base64(imagem_processada)
+
+            return {
+                "sucesso": True,
+                "imagem": imagem_base64,
+                "altura": len(imagem_processada),
+                "largura": len(imagem_processada[0])
+            }
+
+        except Exception as erro:
+            return {
+                "sucesso": False,
+                "mensagem": str(erro)
+            }
+
 
 
 
