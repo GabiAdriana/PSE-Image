@@ -1,6 +1,8 @@
 
 import webview
 from pathlib import Path
+import subprocess
+import sys
 
 from processamento.carregar_imagem import (carregar_imagem, imagem_para_base64, base64_para_imagem)
 from processamento.tons_de_cinza import converter_para_cinza
@@ -381,10 +383,20 @@ class API:
 
 
 def iniciar_aplicacao():
-    if not CAMINHO_FRONTEND.exists():
-        raise FileNotFoundError(
-            "Interface não encontrada. Execute o build do frontend primeiro."
-        )
+    print("Preparando a interface do PSE-Image...")
+
+    # Localiza a pasta do frontend.
+    caminho_frontend = Path(__file__).parent / "frontend"
+
+    # Executa o build do React automaticamente.
+    subprocess.run(
+        ["npm.cmd", "run", "build"],
+        cwd=caminho_frontend,
+        check=True,
+        shell=True
+    )
+
+    print("Interface preparada com sucesso!")
 
     api = API()
 
@@ -398,7 +410,7 @@ def iniciar_aplicacao():
         js_api=api
     )
 
-    webview.start(debug=True)
+    webview.start(debug=False)
 
 
 if __name__ == "__main__":
