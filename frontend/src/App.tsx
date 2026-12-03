@@ -525,6 +525,9 @@ function App() {
     Record<string, string>
   >({});
 
+  // Controla a abertura da galeria com todas as imagens.
+  const [mostrarGaleria, setMostrarGaleria] = useState(false);
+
   // ----------------------------------------------------
   // BLOCO E IMAGEM SELECIONADOS
   // ----------------------------------------------------
@@ -2365,6 +2368,15 @@ function App() {
           </button>
 
           <button
+            className="botao-galeria"
+            onClick={() => setMostrarGaleria(true)}
+            disabled={Object.keys(imagensExibicao).length === 0}
+          >
+            <Images size={16} />
+            Exibir todas as imagens
+          </button>
+
+          <button
             className="botao-executar"
             onClick={executarFluxo}
           >
@@ -2862,6 +2874,69 @@ function App() {
         </aside>
 
       </main>
+
+      {/* =================================================
+          GALERIA DE IMAGENS
+      ================================================= */}
+
+      {mostrarGaleria && (
+        <div className="modal-exibicao">
+
+          <div className="modal-galeria-conteudo">
+
+            <div className="modal-exibicao-cabecalho">
+              <div>
+                <Images size={20} />
+                <span>Imagens do processamento</span>
+              </div>
+
+              <button
+                className="modal-exibicao-fechar"
+                onClick={() => setMostrarGaleria(false)}
+                title="Fechar galeria"
+              >
+                <X size={21} />
+              </button>
+            </div>
+
+            <div className="galeria-imagens">
+
+              {Object.entries(imagensExibicao).map(([id, imagem], indice) => {
+
+                const arestaEntrada = arestas.find(
+                  (aresta) => aresta.target === id
+                );
+
+                const blocoOrigem = nos.find(
+                  (item) => item.id === arestaEntrada?.source
+                );
+
+                return (
+                  <div className="item-galeria" key={id}>
+
+                    <span className="titulo-galeria">
+                      {blocoOrigem?.data.bloco.titulo || `Imagem ${indice + 1}`}
+                    </span>
+
+                    <img
+                      src={imagem}
+                      alt={`Imagem ${indice + 1}`}
+                    />
+
+                  </div>
+                );
+              })}
+
+            </div>
+
+            <div className="modal-exibicao-rodape">
+              {Object.keys(imagensExibicao).length} imagem(ns) disponíveis
+            </div>
+
+          </div>
+
+        </div>
+      )}
 
       {/* =================================================
           JANELA DE VISUALIZAÇÃO DA IMAGEM
