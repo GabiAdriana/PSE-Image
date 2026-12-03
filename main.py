@@ -175,7 +175,13 @@ class API:
                 "mensagem": str(erro)
             }
 
-    def processar_convolucao(self, imagem_entrada_base64, tipo, tamanho_mascara):
+    def processar_convolucao(
+        self,
+        imagem_entrada_base64,
+        tipo,
+        tamanho_mascara,
+        pesos_mascara=None
+    ):
         try:
             if not imagem_entrada_base64:
                 raise ValueError("Nenhuma imagem de entrada foi recebida.")
@@ -185,7 +191,8 @@ class API:
             imagem_processada = aplicar_convolucao(
                 imagem_entrada,
                 tipo,
-                tamanho_mascara
+                tamanho_mascara,
+                pesos_mascara
             )
 
             imagem_base64 = imagem_para_base64(imagem_processada)

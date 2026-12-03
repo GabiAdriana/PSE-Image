@@ -759,6 +759,36 @@
   border-color: #b99bff;
 }
 
+.grupo-parametro input[type="number"] {
+  background: #211d2b;
+  color: #eeebf5;
+  border: 1px solid #40394e;
+  border-radius: 8px;
+  padding: 9px 12px;
+  width: 100%;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.grupo-parametro input[type="number"]:focus {
+  border-color: #a78bfa;
+}
+
+/* Remove as setas dos campos numéricos no Chrome, Edge e Safari */
+.grupo-parametro input[type="number"]::-webkit-inner-spin-button,
+.grupo-parametro input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Remove as setas no Firefox */
+.grupo-parametro input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 .previsao-vazia {
   height: 105px;
   display: flex;
@@ -1163,4 +1193,20 @@
 
 .botao-salvar-imagem:active {
   transform: scale(0.98);
+}
+
+/* Divisória para redimensionar o painel de propriedades */
+.divisor-redimensionavel {
+  width: 6px;
+  min-width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  background: transparent;
+  transition: background 0.2s ease;
+  touch-action: none;
+  flex-shrink: 0;
+}
+
+.divisor-redimensionavel:hover {
+  background: #a78bfa;
 }

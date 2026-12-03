@@ -1,5 +1,10 @@
 
-def aplicar_convolucao(imagem: list, tipo: str, tamanho_mascara: int = 3) -> list:
+def aplicar_convolucao(
+    imagem: list,
+    tipo: str,
+    tamanho_mascara: int = 3,
+    pesos_mascara: list = None
+) -> list:
     """
     Aplica um filtro de convolução em uma imagem em tons de cinza.
 
@@ -8,11 +13,35 @@ def aplicar_convolucao(imagem: list, tipo: str, tamanho_mascara: int = 3) -> lis
     if not imagem or not imagem[0]:
         raise ValueError("A imagem de entrada está vazia.")
 
-    if tipo not in ("media", "mediana", "laplaciano"):
+    if tipo not in ("personalizada","media", "mediana", "laplaciano"):
         raise ValueError("Tipo de convolução inválido.")
 
-    if tamanho_mascara not in (3, 5):
-        raise ValueError("O tamanho da máscara deve ser 3 ou 5.")
+    if (
+        not isinstance(tamanho_mascara, int)
+        or isinstance(tamanho_mascara, bool)
+        or tamanho_mascara < 3
+        or tamanho_mascara % 2 == 0
+    ):
+        raise ValueError(
+            "O tamanho da máscara deve ser um número ímpar maior ou igual a 3."
+        )
+
+    if tipo == "laplaciano" and tamanho_mascara not in (3, 5):
+        raise ValueError(
+            "O Laplaciano está disponível apenas para máscaras 3x3 e 5x5."
+        )
+
+    # Valida os pesos personalizados da máscara.
+    if tipo == ("personalizada", "media"):
+        if pesos_mascara is not None:
+            if len(pesos_mascara) != tamanho_mascara ** 2:
+                raise ValueError(
+                    "A quantidade de pesos não corresponde ao tamanho da máscara."
+                )
+
+            for peso in pesos_mascara:
+                if not isinstance(peso, (int, float)) or isinstance(peso, bool):
+                    raise ValueError("Todos os pesos devem ser numéricos.")
 
     altura = len(imagem)
     largura = len(imagem[0])
@@ -50,8 +79,28 @@ def aplicar_convolucao(imagem: list, tipo: str, tamanho_mascara: int = 3) -> lis
 
                     valores.append(imagem[posicao_y][posicao_x])
 
-            if tipo == "media":
-                resultado = sum(valores) / len(valores)
+            if tipo in ("media", "personalizada"):
+                # print("PESOS RECEBIDOS:", pesos_mascara)
+                # Utiliza os pesos personalizados ou uma máscara preenchida com 1.
+                pesos = (
+                    pesos_mascara
+                    if pesos_mascara is not None
+                    else [1] * (tamanho_mascara ** 2)
+                )
+
+                # Multiplica cada pixel pelo peso correspondente.
+                resultado = sum(
+                    valor * peso
+                    for valor, peso in zip(valores, pesos)
+                )
+
+                # Na média, divide pela soma dos pesos.
+                # Na convolução personalizada, mantém a soma original.
+                if tipo == "media":
+                    soma_pesos = sum(pesos)
+
+                    if soma_pesos != 0:
+                        resultado /= soma_pesos
 
             elif tipo == "mediana":
                 valores_ordenados = sorted(valores)
@@ -90,5 +139,20 @@ def aplicar_convolucao(imagem: list, tipo: str, tamanho_mascara: int = 3) -> lis
             nova_linha.append(resultado)
 
         imagem_processada.append(nova_linha)
+
+    print("PESOS RECEBIDOS:", pesos_mascara)
+    print("PIXEL EXEMPLO ORIGINAL:", imagem[100][100])
+    print("PIXEL EXEMPLO PROCESSADO:", imagem_processada[100][100])
+    print("IMAGENS IGUAIS:", imagem == imagem_processada)
+
+    diferencas = [
+        abs(imagem[y][x] - imagem_processada[y][x])
+        for y in range(altura)
+        for x in range(largura)
+    ]
+
+    print("PIXELS MODIFICADOS:", sum(valor != 0 for valor in diferencas))
+    print("DIFERENÇA MÉDIA:", sum(diferencas) / len(diferencas))
+    print("MAIOR DIFERENÇA:", max(diferencas))
 
     return imagem_processada

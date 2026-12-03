@@ -397,7 +397,8 @@ declare global {
         processar_convolucao: (
           imagemEntrada: string,
           tipo: string,
-          tamanhoMascara: number
+          tamanhoMascara: number,
+          pesosMascara?: number[] | null
         ) => Promise<RespostaImagem>;
 
         // Recebe duas imagens e calcula a diferença absoluta.
@@ -453,6 +454,10 @@ function obterPesosMascara(
     return Array(dimensao * dimensao).fill(1);
   }
 
+  if (tipo === 'personalizada') {
+    return Array(dimensao * dimensao).fill(1);
+  }
+
   // Máscara Laplaciana 3x3.
   if (tipo === 'laplaciano' && dimensao === 3) {
     return [
@@ -490,6 +495,9 @@ function App() {
 
   const [blocoSelecionado, setBlocoSelecionado] =
     useState<TipoBloco | null>(null);
+
+  // Controla a largura do painel de propriedades.
+  const [larguraPainel, setLarguraPainel] = useState(290);
 
   // Identificador do nó selecionado no workspace.
   const [noSelecionadoId, setNoSelecionadoId] =
@@ -933,7 +941,8 @@ function App() {
           await window.pywebview.api.processar_convolucao(
             imagemEntrada,
             parametrosAtuais.tipoMascara,
-            Number(parametrosAtuais.tamanhoMascara)
+            Number(parametrosAtuais.tamanhoMascara),
+            parametrosAtuais.pesosMascara ?? null
           );
 
       }
@@ -1351,7 +1360,8 @@ function App() {
               await window.pywebview.api.processar_convolucao(
                 imagemEntrada,
                 parametros.tipoMascara,
-                Number(parametros.tamanhoMascara)
+                Number(parametros.tamanhoMascara),
+                parametros.pesosMascara ?? null
               );
 
           }
@@ -2111,6 +2121,16 @@ function App() {
           parametrosAtuais.tamanhoMascara
         );
 
+        const pesosExibidos =
+          parametrosAtuais.tipoMascara === 'media' ||
+          parametrosAtuais.tipoMascara === 'personalizada'
+            ? parametrosAtuais.pesosMascara ??
+              obterPesosMascara(
+                parametrosAtuais.tipoMascara,
+                parametrosAtuais.tamanhoMascara
+              )
+            : pesosMascara;
+
         const tamanho = Number(parametrosAtuais.tamanhoMascara);
 
         return (
@@ -2121,10 +2141,20 @@ function App() {
 
               <select
                 value={parametrosAtuais.tipoMascara}
-                onChange={(e) =>
-                  atualizarParametrosNo({ tipoMascara: e.target.value })
-                }
+                onChange={(e) => {
+                  const novoTipo = e.target.value;
+
+                  atualizarParametrosNo({
+                    tipoMascara: novoTipo,
+                    ...(novoTipo === 'personalizada' && {
+                      pesosMascara: Array(
+                        Number(parametrosAtuais.tamanhoMascara) ** 2
+                      ).fill(1),
+                    }),
+                  });
+                }}
               >
+                <option value="personalizada">Personalizada</option>
                 <option value="media">Média</option>
                 <option value="mediana">Mediana</option>
                 <option value="laplaciano">Laplaciano</option>
@@ -2134,15 +2164,29 @@ function App() {
             <div className="grupo-parametro">
               <label>Tamanho da máscara</label>
 
-              <select
+              <input
+                type="number"
+                min="3"
+                step="2"
                 value={parametrosAtuais.tamanhoMascara}
-                onChange={(e) =>
-                  atualizarParametrosNo({ tamanhoMascara: e.target.value })
-                }
-              >
-                <option value="3">3 × 3</option>
-                <option value="5">5 × 5</option>
-              </select>
+                onChange={(e) => {
+                  const novoTamanho = e.target.value;
+                  const dimensao = Number(novoTamanho);
+
+                  atualizarParametrosNo({
+                    tamanhoMascara: novoTamanho,
+                    ...(
+                      (parametrosAtuais.tipoMascara === 'media' ||
+                        parametrosAtuais.tipoMascara === 'personalizada') &&
+                      Number.isInteger(dimensao) &&
+                      dimensao >= 3 &&
+                      dimensao % 2 !== 0 && {
+                        pesosMascara: Array(dimensao ** 2).fill(1),
+                      }
+                    ),
+                  });
+                }}
+              />
             </div>
 
             <div className="grupo-parametro">
@@ -2152,21 +2196,33 @@ function App() {
                   : 'Vizinhança da mediana'}
               </label>
 
-              {pesosMascara ? (
+              {pesosExibidos ? (
                 <div
                   className="grade-mascara"
                   style={{
                     gridTemplateColumns: `repeat(${tamanho}, minmax(0, 1fr))`,
                   }}
                 >
-                  {pesosMascara.map((peso, i) => (
+                  {pesosExibidos.map((peso, i) => (
                     <input
                       key={i}
-                      type="text"
+                      type="number"
+                      step="any"
                       value={peso}
-                      readOnly
+                      readOnly={
+                        parametrosAtuais.tipoMascara !== 'media' &&
+                        parametrosAtuais.tipoMascara !== 'personalizada'
+                      }
                       className="celula-mascara"
                       title={`Peso ${i + 1}: ${peso}`}
+                      onChange={(e) => {
+                        const novosPesos = [...pesosExibidos];
+                        novosPesos[i] = Number(e.target.value);
+
+                        atualizarParametrosNo({
+                          pesosMascara: novosPesos,
+                        });
+                      }}
                     />
                   ))}
                 </div>
@@ -2179,6 +2235,9 @@ function App() {
               )}
 
               <small>
+                {parametrosAtuais.tipoMascara === 'personalizada' &&
+                  'Aplica os pesos definidos sem realizar normalização.'}
+
                 {parametrosAtuais.tipoMascara === 'media' &&
                   'Todos os pixels da vizinhança possuem peso 1.'}
 
@@ -2655,7 +2714,35 @@ function App() {
             PAINEL DIREITO DE PROPRIEDADES
         =============================================== */}
 
-        <aside className="painel-propriedades">
+        {blocoAtual?.id === 'convolucao' && (
+          <div
+            className="divisor-redimensionavel"
+            onPointerDown={(evento) => {
+              evento.currentTarget.setPointerCapture(evento.pointerId);
+            }}
+            onPointerMove={(evento) => {
+              if (evento.buttons === 1) {
+                const novaLargura = window.innerWidth - evento.clientX;
+
+                setLarguraPainel(
+                  Math.min(650, Math.max(280, novaLargura))
+                );
+              }
+            }}
+          />
+        )}
+
+        <aside
+          className="painel-propriedades"
+          style={
+            blocoAtual?.id === 'convolucao'
+              ? {
+                  width: `${larguraPainel}px`,
+                  minWidth: `${larguraPainel}px`,
+                }
+              : undefined
+          }
+        >
 
           <div className="painel-cabecalho">
 
