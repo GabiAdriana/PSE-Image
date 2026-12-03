@@ -1,3 +1,28 @@
+def aplicar_padding(imagem: list, altura: int, largura: int) -> list:
+    """
+    Centraliza a imagem em uma matriz maior, preenchendo
+    as regiões vazias com pixels pretos (valor 0).
+    """
+
+    altura_original = len(imagem)
+    largura_original = len(imagem[0])
+
+    # Calcula o deslocamento para centralizar a imagem.
+    inicio_y = (altura - altura_original) // 2
+    inicio_x = (largura - largura_original) // 2
+
+    # Cria uma matriz preenchida com pixels pretos.
+    imagem_com_padding = [
+        [0 for _ in range(largura)]
+        for _ in range(altura)
+    ]
+
+    # Copia os pixels originais para o centro da matriz.
+    for y in range(altura_original):
+        for x in range(largura_original):
+            imagem_com_padding[inicio_y + y][inicio_x + x] = imagem[y][x]
+
+    return imagem_com_padding
 
 def aplicar_diferenca(imagem_a: list, imagem_b: list) -> list:
     """
@@ -17,17 +42,11 @@ def aplicar_diferenca(imagem_a: list, imagem_b: list) -> list:
     altura_b = len(imagem_b)
     largura_b = len(imagem_b[0])
 
-    # Verifica se as imagens possuem as mesmas dimensões.
-    if altura_a != altura_b or largura_a != largura_b:
-        raise ValueError(
-            "As imagens devem possuir as mesmas dimensões."
-        )
-
     # Verifica se todas as linhas possuem a mesma largura
     # e se os pixels estão dentro do intervalo permitido.
     for imagem in (imagem_a, imagem_b):
         for linha in imagem:
-            if len(linha) != largura_a:
+            if len(linha) != len(imagem[0]):
                 raise ValueError(
                     "A imagem possui linhas com tamanhos diferentes."
                 )
@@ -46,14 +65,22 @@ def aplicar_diferenca(imagem_a: list, imagem_b: list) -> list:
                         "Os pixels devem estar entre 0 e 255."
                     )
 
+    # Define as dimensões da imagem resultante.
+    altura = max(altura_a, altura_b)
+    largura = max(largura_a, largura_b)
+
+    # Ajusta as duas imagens para possuírem as mesmas dimensões.
+    imagem_a = aplicar_padding(imagem_a, altura, largura)
+    imagem_b = aplicar_padding(imagem_b, altura, largura)
+
     # Cria a imagem que armazenará os resultados.
     imagem_resultado = []
 
     # Percorre todas as posições das imagens.
-    for y in range(altura_a):
+    for y in range(altura):
         nova_linha = []
 
-        for x in range(largura_a):
+        for x in range(largura):
 
             # Obtém os pixels da mesma posição.
             pixel_a = imagem_a[y][x]
