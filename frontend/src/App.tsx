@@ -375,6 +375,18 @@ declare global {
         // Abre a janela para selecionar uma imagem.
         selecionar_imagem: () => Promise<RespostaImagem | null>;
 
+        // Lista as imagens PNG disponíveis na pasta do projeto.
+        listar_imagens_projeto: () => Promise<{
+          sucesso: boolean;
+          imagens?: string[];
+          mensagem?: string;
+        }>;
+
+        // Carrega uma imagem selecionada da pasta do projeto.
+        selecionar_imagem_projeto: (
+          nome: string
+        ) => Promise<RespostaImagem>;
+
         // Recebe a imagem de entrada e converte para tons de cinza.
         processar_tons_de_cinza: (
           imagemEntrada: string
@@ -527,6 +539,12 @@ function App() {
 
   // Controla a abertura da galeria com todas as imagens.
   const [mostrarGaleria, setMostrarGaleria] = useState(false);
+
+  // Armazena os nomes das imagens disponíveis no projeto.
+  const [imagensProjeto, setImagensProjeto] = useState<string[]>([]);
+
+  // Controla a exibição da lista de imagens do projeto.
+  const [mostrarImagensProjeto, setMostrarImagensProjeto] = useState(false);
 
   // ----------------------------------------------------
   // BLOCO E IMAGEM SELECIONADOS
@@ -782,7 +800,91 @@ function App() {
     }
   }
 
+  // ====================================================
+  // IMAGENS DISPONÍVEIS NO PROJETO
+  // ====================================================
 
+  // Busca os nomes das imagens disponíveis na pasta do projeto.
+  async function listarImagensProjeto() {
+
+    if (!window.pywebview) {
+      alert('Este recurso está disponível apenas na aplicação desktop.');
+      return;
+    }
+
+    try {
+      const resposta = await window.pywebview.api.listar_imagens_projeto();
+
+      if (!resposta.sucesso) {
+        alert(resposta.mensagem || 'Não foi possível listar as imagens.');
+        return;
+      }
+
+      setImagensProjeto(resposta.imagens || []);
+      setMostrarImagensProjeto(true);
+
+    } catch (erro) {
+      console.error('Erro ao listar imagens:', erro);
+      alert('Não foi possível acessar as imagens do projeto.');
+    }
+  }
+
+
+  // Carrega a imagem escolhida da pasta do projeto.
+  async function selecionarImagemProjeto(nome: string) {
+
+    if (!noSelecionadoId || blocoSelecionado !== 'entrada') {
+      alert('Selecione um bloco Carregar imagem.');
+      return;
+    }
+
+    if (!window.pywebview) {
+      alert('Este recurso está disponível apenas na aplicação desktop.');
+      return;
+    }
+
+    try {
+
+      // Guarda o identificador do bloco que receberá a imagem.
+      const idBlocoEntrada = noSelecionadoId;
+
+      // Solicita ao Python o carregamento da imagem escolhida.
+      const resposta =
+        await window.pywebview.api.selecionar_imagem_projeto(nome);
+
+      if (!resposta.sucesso || !resposta.imagem) {
+        alert(resposta.mensagem || 'Não foi possível carregar a imagem.');
+        return;
+      }
+
+      // Atualiza somente o bloco selecionado.
+      setNos((atuais) =>
+        atuais.map((no) =>
+          no.id === idBlocoEntrada
+            ? {
+                ...no,
+                data: {
+                  ...no.data,
+                  imagemBase64: resposta.imagem || null,
+                  imagemSaidaBase64: null,
+                  caminhoImagem: resposta.caminho || null,
+                },
+              }
+            : no
+        )
+      );
+
+      // Fecha a lista após selecionar a imagem.
+      setMostrarImagensProjeto(false);
+
+      console.log('Imagem do projeto carregada:', resposta.nome);
+      console.log('Dimensões:', resposta.largura, 'x', resposta.altura);
+
+    } catch (erro) {
+      console.error('Erro ao carregar imagem do projeto:', erro);
+      alert('Não foi possível carregar a imagem selecionada.');
+    }
+  }
 
   // ====================================================
   // EXECUÇÃO DO PROCESSAMENTO
@@ -1902,13 +2004,54 @@ function App() {
             <div className="grupo-parametro">
               <label>Imagem de entrada</label>
 
+              {/* Seleção de uma imagem do computador. */}
               <button
                 className="botao-upload"
                 onClick={selecionarImagem}
               >
                 <Upload size={19} />
-                <span>Selecionar imagem PNG</span>
+                <span>Selecionar do computador</span>
               </button>
+
+              {/* Seleção de uma imagem incluída no projeto. */}
+              <button
+                className="botao-upload"
+                onClick={listarImagensProjeto}
+              >
+                <Images size={19} />
+                <span>Imagens do projeto</span>
+              </button>
+
+              {/* Lista de imagens disponíveis. */}
+              {mostrarImagensProjeto && (
+                <div className="lista-imagens-projeto">
+
+                  <strong>Imagens disponíveis</strong>
+
+                  {imagensProjeto.length > 0 ? (
+                    imagensProjeto.map((nome) => (
+                      <button
+                        key={nome}
+                        className="item-imagem-projeto"
+                        onClick={() => selecionarImagemProjeto(nome)}
+                      >
+                        <Image size={16} />
+                        <span>{nome}</span>
+                      </button>
+                    ))
+                  ) : (
+                    <small>Nenhuma imagem PNG encontrada.</small>
+                  )}
+
+                  <button
+                    className="botao-fechar-lista"
+                    onClick={() => setMostrarImagensProjeto(false)}
+                  >
+                    Fechar lista
+                  </button>
+
+                </div>
+              )}
 
               <small>
                 {noSelecionado?.data.caminhoImagem

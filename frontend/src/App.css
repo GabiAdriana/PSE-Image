@@ -1281,3 +1281,42 @@
   border-radius: 6px;
   background: #17131f;
 }
+
+/* Lista de imagens disponíveis na pasta do projeto. */
+.lista-imagens-projeto {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 10px;
+}
+
+/* Botões individuais das imagens. */
+.item-imagem-projeto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px;
+  border: none;
+  border-radius: 7px;
+  background: var(--cor-fundo-secundario);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-imagem-projeto:hover {
+  filter: brightness(1.15);
+}
+
+/* Botão para fechar a lista. */
+.botao-fechar-lista {
+  padding: 7px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

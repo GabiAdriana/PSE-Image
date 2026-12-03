@@ -24,6 +24,13 @@ from processamento.salvar_imagem import salvar_imagem
 # É esse arquivo que será carregado na janela do aplicativo.
 CAMINHO_FRONTEND = Path(__file__).parent / "frontend" / "dist" / "index.html"
 
+# Caminho das imagens de exemplo incluídas no projeto.
+# Quando executado pelo Python, utiliza a pasta Imagens da raiz.
+# Quando executado pelo executável, utiliza os arquivos empacotados.
+if getattr(sys, "frozen", False):
+    CAMINHO_IMAGENS = Path(sys._MEIPASS) / "Imagens"
+else:
+    CAMINHO_IMAGENS = Path(__file__).parent / "Imagens"
 
 # ============================================================
 # API DE COMUNICAÇÃO ENTRE PYTHON E REACT
@@ -112,6 +119,75 @@ class API:
                 "mensagem": str(erro)
             }
 
+    def listar_imagens_projeto(self):
+        """
+        Retorna os nomes das imagens PNG disponíveis na pasta do projeto.
+        """
+
+        try:
+            # Verifica se a pasta de imagens existe.
+            if not CAMINHO_IMAGENS.exists():
+                raise FileNotFoundError("Pasta de imagens do projeto não encontrada.")
+
+            # Obtém os arquivos PNG disponíveis na pasta.
+            arquivos = sorted(
+                CAMINHO_IMAGENS.glob("*.png"),
+                key=lambda arquivo: arquivo.name.lower()
+            )
+
+            return {
+                "sucesso": True,
+                "imagens": [arquivo.name for arquivo in arquivos]
+            }
+
+        except Exception as erro:
+            return {
+                "sucesso": False,
+                "mensagem": str(erro)
+            }
+
+    def selecionar_imagem_projeto(self, nome):
+        """
+        Carrega uma imagem PNG disponível na pasta do projeto.
+        """
+
+        try:
+            # Impede que o nome informado acesse arquivos fora da pasta.
+            if Path(nome).name != nome:
+                raise ValueError("Nome de arquivo inválido.")
+
+            caminho = (CAMINHO_IMAGENS / nome).resolve()
+
+            # Verifica se o arquivo pertence à pasta de imagens.
+            if caminho.parent != CAMINHO_IMAGENS.resolve():
+                raise ValueError("Caminho de imagem inválido.")
+
+            # Carrega a imagem como uma matriz de pixels.
+            imagem = carregar_imagem(str(caminho))
+
+            # Guarda os pixels e o caminho da imagem selecionada.
+            self.imagem_atual = imagem
+            self.caminho_imagem_atual = str(caminho)
+
+            # Converte a imagem para Base64 para enviar ao React.
+            imagem_base64 = imagem_para_base64(imagem)
+
+            return {
+                "sucesso": True,
+                "caminho": str(caminho),
+                "nome": caminho.name,
+                "imagem": imagem_base64,
+                "altura": len(imagem),
+                "largura": len(imagem[0])
+            }
+
+        except Exception as erro:
+            return {
+                "sucesso": False,
+                "mensagem": str(erro)
+            }
+
+    
     # --------------------------------------------------------
     # PROCESSAMENTO EM TONS DE CINZA
     # --------------------------------------------------------
