@@ -2146,7 +2146,7 @@ function App() {
 
                   atualizarParametrosNo({
                     tipoMascara: novoTipo,
-                    ...(novoTipo === 'personalizada' && {
+                    ...(novoTipo === 'media' && {
                       pesosMascara: Array(
                         Number(parametrosAtuais.tamanhoMascara) ** 2
                       ).fill(1),
@@ -2237,7 +2237,7 @@ function App() {
               <small>
                 {parametrosAtuais.tipoMascara === 'personalizada' &&
                   'Aplica os pesos definidos sem realizar normalização.'}
-
+                  
                 {parametrosAtuais.tipoMascara === 'media' &&
                   'Todos os pixels da vizinhança possuem peso 1.'}
 

@@ -389,21 +389,9 @@ class API:
 
 
 
+
 def iniciar_aplicacao():
-    print("Preparando a interface do PSE-Image...")
-
-    # Localiza a pasta do frontend.
-    caminho_frontend = Path(__file__).parent / "frontend"
-
-    # Executa o build do React automaticamente.
-    subprocess.run(
-        ["npm.cmd", "run", "build"],
-        cwd=caminho_frontend,
-        check=True,
-        shell=True
-    )
-
-    print("Interface preparada com sucesso!")
+    print("Iniciando o PSE-Image...")
 
     api = API()
 
