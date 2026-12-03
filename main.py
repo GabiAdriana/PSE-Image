@@ -1,9 +1,14 @@
+# ============================================================
+# IMPORTAÇÕES
+# ============================================================
 
 import webview
 from pathlib import Path
 import subprocess
 import sys
 
+# Funções responsáveis pela leitura, conversão e tratamento
+# das imagens utilizadas pela aplicação.
 from processamento.carregar_imagem import (carregar_imagem, imagem_para_base64, base64_para_imagem)
 from processamento.tons_de_cinza import converter_para_cinza
 from processamento.brilho_contraste import aplicar_brilho_contraste
@@ -14,11 +19,24 @@ from processamento.morfologia import aplicar_morfologia
 from processamento.complemento import aplicar_complemento
 from processamento.salvar_imagem import salvar_imagem
 
+
+# Caminho do arquivo HTML gerado pela compilação do frontend.
+# É esse arquivo que será carregado na janela do aplicativo.
 CAMINHO_FRONTEND = Path(__file__).parent / "frontend" / "dist" / "index.html"
 
 
+# ============================================================
+# API DE COMUNICAÇÃO ENTRE PYTHON E REACT
+# ============================================================
+
 class API:
+    """
+    Disponibiliza funções Python que podem ser chamadas pela
+    interface React por meio do pywebview.
+    """
+
     def __init__(self):
+        # Armazena a imagem atual e seu caminho de origem.
         self.imagem_atual = None
         self.caminho_imagem_atual = None
 
@@ -38,18 +56,27 @@ class API:
         }
 
     def testar_comunicacao(self):
+        # Verifica se a comunicação entre a interface e o Python
+        # está funcionando corretamente.
         return {
             "sucesso": True,
             "mensagem": "Comunicação entre React e Python funcionando!"
         }
 
+    # --------------------------------------------------------
+    # CARREGAMENTO DE IMAGENS
+    # --------------------------------------------------------
+
     def selecionar_imagem(self):
+        # Abre a janela de seleção de arquivos do sistema.
+        # A aplicação permite selecionar arquivos no formato PNG.
         arquivos = webview.windows[0].create_file_dialog(
             webview.OPEN_DIALOG,
             allow_multiple=False,
             file_types=("Imagens PNG (*.png)",)
         )
 
+        # Encerra a operação caso o usuário cancele a seleção.
         if not arquivos:
             return None
 
@@ -66,6 +93,8 @@ class API:
             # Gera a representação da imagem para o React.
             imagem_base64 = imagem_para_base64(imagem)
 
+            # Retorna os dados da imagem para a interface,
+            # incluindo seu caminho, nome e dimensões.
             return {
                 "sucesso": True,
                 "caminho": caminho,
@@ -76,10 +105,16 @@ class API:
             }
 
         except Exception as erro:
+            # Retorna a mensagem caso ocorra algum erro
+            # durante o carregamento da imagem.
             return {
                 "sucesso": False,
                 "mensagem": str(erro)
             }
+
+    # --------------------------------------------------------
+    # PROCESSAMENTO EM TONS DE CINZA
+    # --------------------------------------------------------
 
     def processar_tons_de_cinza(self, imagem_entrada_base64):
         try:
@@ -108,6 +143,10 @@ class API:
                 "mensagem": str(erro)
             }
 
+    # --------------------------------------------------------
+    # AJUSTE DE BRILHO E CONTRASTE
+    # --------------------------------------------------------
+
     def processar_brilho_contraste(self, imagem_entrada_base64, brilho, contraste):
         """
         Aplica ajustes de brilho e contraste
@@ -118,14 +157,18 @@ class API:
             if not imagem_entrada_base64:
                 raise ValueError("Nenhuma imagem de entrada foi recebida.")
 
+            # Recupera a matriz de pixels recebida da interface.
             imagem_entrada = base64_para_imagem(imagem_entrada_base64)
 
+            # Executa o algoritmo com os valores de brilho e contraste
+            # definidos pelo usuário.
             imagem_processada = aplicar_brilho_contraste(
                 imagem_entrada,
                 brilho,
                 contraste
             )
 
+            # Prepara o resultado para ser enviado ao React.
             imagem_base64 = imagem_para_base64(imagem_processada)
 
             return {
@@ -141,6 +184,10 @@ class API:
                 "mensagem": str(erro)
             }
 
+    # --------------------------------------------------------
+    # SEGMENTAÇÃO
+    # --------------------------------------------------------
+
     def processar_segmentacao(self, imagem_entrada_base64, limiar):
         """
         Aplica a limiarização global em uma imagem em tons de cinza.
@@ -153,7 +200,8 @@ class API:
             # Converte a imagem recebida em Base64 para uma matriz de pixels.
             imagem_entrada = base64_para_imagem(imagem_entrada_base64)
 
-            # Executa o algoritmo de limiarização.
+            # Executa o algoritmo de limiarização utilizando
+            # o valor de limiar informado pelo usuário.
             imagem_segmentada = aplicar_limiarizacao(
                 imagem_entrada,
                 limiar
@@ -175,6 +223,10 @@ class API:
                 "mensagem": str(erro)
             }
 
+    # --------------------------------------------------------
+    # CONVOLUÇÃO
+    # --------------------------------------------------------
+
     def processar_convolucao(
         self,
         imagem_entrada_base64,
@@ -186,8 +238,11 @@ class API:
             if not imagem_entrada_base64:
                 raise ValueError("Nenhuma imagem de entrada foi recebida.")
 
+            # Recupera a imagem enviada pela interface.
             imagem_entrada = base64_para_imagem(imagem_entrada_base64)
 
+            # Executa a convolução de acordo com o tipo,
+            # o tamanho da máscara e seus pesos.
             imagem_processada = aplicar_convolucao(
                 imagem_entrada,
                 tipo,
@@ -195,6 +250,7 @@ class API:
                 pesos_mascara
             )
 
+            # Converte a imagem processada para envio ao React.
             imagem_base64 = imagem_para_base64(imagem_processada)
 
             return {
@@ -207,7 +263,10 @@ class API:
         except Exception as erro:
             return {"sucesso": False, "mensagem": str(erro)}
 
-    
+    # --------------------------------------------------------
+    # DIFERENÇA ENTRE DUAS IMAGENS
+    # --------------------------------------------------------
+
     def processar_diferenca(self, imagem_a_base64, imagem_b_base64):
         """
         Calcula a diferença absoluta entre duas imagens em tons de cinza.
@@ -245,6 +304,10 @@ class API:
                 "mensagem": str(erro)
             }
 
+    # --------------------------------------------------------
+    # OPERAÇÕES MORFOLÓGICAS
+    # --------------------------------------------------------
+
     def processar_morfologia(
         self,
         imagem_entrada_base64,
@@ -269,6 +332,8 @@ class API:
                 raise ValueError("A quantidade de elementos da máscara é inválida.")
 
             # Transforma o vetor recebido em uma matriz.
+            # Cada linha recebe a quantidade de elementos definida
+            # pelo tamanho da máscara.
             mascara = [
                 elemento_estruturante[i:i + tamanho_mascara]
                 for i in range(0, tamanho_mascara ** 2, tamanho_mascara)
@@ -277,7 +342,8 @@ class API:
             # Converte a imagem recebida em Base64 para uma matriz de pixels.
             imagem_entrada = base64_para_imagem(imagem_entrada_base64)
 
-            # Executa a operação morfológica com a máscara personalizada.
+            # Executa a operação morfológica escolhida pelo usuário,
+            # utilizando o elemento estruturante configurado na interface.
             imagem_processada = aplicar_morfologia(
                 imagem_entrada,
                 operacao,
@@ -300,7 +366,11 @@ class API:
                 "sucesso": False,
                 "mensagem": str(erro)
             }
-    
+
+    # --------------------------------------------------------
+    # COMPLEMENTO DA IMAGEM
+    # --------------------------------------------------------
+
     def processar_complemento(self, imagem_entrada_base64):
         """
         Aplica o complemento em uma imagem em tons de cinza.
@@ -332,7 +402,10 @@ class API:
                 "mensagem": str(erro)
             }
 
-    
+    # --------------------------------------------------------
+    # SALVAMENTO DE IMAGENS
+    # --------------------------------------------------------
+
     def salvar_imagem_api(self, imagem_entrada_base64, nome_arquivo):
         """
         Abre a janela para escolher onde salvar a imagem processada.
@@ -346,6 +419,7 @@ class API:
             imagem_entrada = base64_para_imagem(imagem_entrada_base64)
 
             # Abre a janela do Windows para escolher o local do arquivo.
+            # O nome sugerido é mantido com a extensão PNG.
             caminho_arquivo = webview.windows[0].create_file_dialog(
                 webview.SAVE_DIALOG,
                 save_filename=f"{Path(nome_arquivo).stem}.png",
@@ -371,7 +445,7 @@ class API:
             if not caminho.lower().endswith(".png"):
                 caminho += ".png"
 
-            # Salva a imagem processada.
+            # Salva a imagem processada no caminho escolhido.
             salvar_imagem(imagem_entrada, caminho)
 
             return {
@@ -388,13 +462,18 @@ class API:
             }
 
 
-
+# ============================================================
+# INICIALIZAÇÃO DO APLICATIVO
+# ============================================================
 
 def iniciar_aplicacao():
     print("Iniciando o PSE-Image...")
 
+    # Cria a instância da API que será disponibilizada ao React.
     api = API()
 
+    # Cria a janela principal e carrega a interface compilada.
+    # A API permite que o JavaScript chame as funções Python.
     webview.create_window(
         title="PSE-Image",
         url=CAMINHO_FRONTEND.as_uri(),
@@ -405,8 +484,11 @@ def iniciar_aplicacao():
         js_api=api
     )
 
+    # Inicia o aplicativo e mantém a janela aberta.
     webview.start(debug=False)
 
 
+# Executa a inicialização somente quando este arquivo
+# é iniciado diretamente pelo Python.
 if __name__ == "__main__":
     iniciar_aplicacao()
